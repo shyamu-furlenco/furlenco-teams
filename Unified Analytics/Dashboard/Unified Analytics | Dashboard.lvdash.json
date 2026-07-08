@@ -1,0 +1,3422 @@
+{
+  "datasets": [
+    {
+      "name": "acquisitions_arpu",
+      "displayName": "Acquisitions Numbers | ARPU",
+      "queryLines": [
+        "WITH base AS (\n",
+        "  SELECT DISTINCT\n",
+        "    *,\n",
+        "    CASE\n",
+        "      WHEN activation_date = acquisition_date THEN 1\n",
+        "      WHEN activation_date <> acquisition_date THEN 2\n",
+        "    END AS flags\n",
+        "  FROM\n",
+        "    furlenco_gold.analytics.delivered_revenue_base_query\n",
+        "  WHERE\n",
+        "    activation_date IS NOT NULL\n",
+        "),\n",
+        "output AS (\n",
+        "  SELECT\n",
+        "    DATE_TRUNC('month', activation_date)::date AS activation_date,\n",
+        "    MAX(refreshed_at) AS refreshed_at,\n",
+        "    COUNT(DISTINCT order_id) AS unique_order_id,\n",
+        "    COUNT(DISTINCT\n",
+        "      CASE\n",
+        "        WHEN flags = 1 THEN fur_id\n",
+        "      END\n",
+        "    )::float AS fur_cnt,\n",
+        "    SUM(taxable_tax_amount)::float AS taxable_tax_amount,\n",
+        "    SUM(taxable_amount)::float AS taxable_amount\n",
+        "  FROM\n",
+        "    base\n",
+        "  GROUP BY\n",
+        "    1\n",
+        ")\n",
+        "SELECT\n",
+        "  activation_date, \n",
+        "  date_format(activation_date, 'MMM yyyy') AS activation_month,\n",
+        "  fur_cnt AS unique_user_count,\n",
+        "  taxable_amount,\n",
+        "  (taxable_amount / NULLIF(fur_cnt, 0)) AS taxable_amount_arpu,\n",
+        "  refreshed_at\n",
+        "FROM\n",
+        "  output\n",
+        "ORDER BY\n",
+        "  activation_date DESC"
+      ]
+    },
+    {
+      "name": "churn_count",
+      "displayName": "Churn Count | Based on Actual Pickup_date",
+      "queryLines": [
+        "with final_value_for_churn as (\n",
+        "  SELECT\n",
+        "    churn_flag,\n",
+        "    transaction_type,\n",
+        "    date_trunc('month', pickup_date)::date as termination_date,\n",
+        "    COUNT(DISTINCT\n",
+        "      CASE\n",
+        "        WHEN post_ctd_pickup_days > 0 THEN fur_id\n",
+        "      END\n",
+        "    ) as usr_cnt_post_ctd,\n",
+        "    COUNT(DISTINCT\n",
+        "      CASE\n",
+        "        WHEN post_ctd_pickup_days <= 0 THEN fur_id\n",
+        "      END\n",
+        "    ) as usr_cnt_in_ctd,\n",
+        "    COUNT(DISTINCT user_id) as total_usr_cnt_by_churn_flag\n",
+        "  FROM\n",
+        "    furlenco_gold.analytics.rental_churn_query as t\n",
+        "  where\n",
+        "    1 = 1\n",
+        "  GROUP BY\n",
+        "    ALL\n",
+        ")\n",
+        "SELECT\n",
+        "  *,\n",
+        "  sum(total_usr_cnt_by_churn_flag) over (partition by termination_date) as total_usr_cnt\n",
+        "FROM\n",
+        "  final_value_for_churn\n",
+        "ORDER BY\n",
+        "  termination_date desc,\n",
+        "  churn_flag,\n",
+        "  transaction_type"
+      ]
+    },
+    {
+      "name": "revenue_loss_by_month",
+      "displayName": "Revenue Loss | Based on revenue_loss_month",
+      "queryLines": [
+        "SELECT\n",
+        "  revenue_loss_month as termination_request_month,\n",
+        "  SUM(total_taxable_amount_value) as total_taxable_amount_value,\n",
+        "  SUM(tto_amount) as tto_amount_paid_by_cx\n",
+        "FROM\n",
+        "  furlenco_gold.analytics.rental_churn_query as t\n",
+        "WHERE\n",
+        "  1 = 1\n",
+        "  and rnk = 1\n",
+        "GROUP BY\n",
+        "  ALL\n",
+        "ORDER BY\n",
+        "  termination_request_month desc"
+      ]
+    },
+    {
+      "name": "revenue_loss_by_pickup_date",
+      "displayName": "Revenue Loss | Based on pickup request date",
+      "queryLines": [
+        "SELECT\n",
+        "  date_trunc('month', payment_date)::date as termination_request_month,\n",
+        "  SUM(total_taxable_amount_value) as total_taxable_amount_value,\n",
+        "  SUM(tto_amount) as tto_amount_paid_by_cx\n",
+        "FROM\n",
+        "  furlenco_gold.analytics.rental_churn_query as t\n",
+        "WHERE\n",
+        "  1 = 1\n",
+        "  and rnk = 1\n",
+        "GROUP BY\n",
+        "  ALL\n",
+        "ORDER BY\n",
+        "  termination_request_month desc"
+      ]
+    },
+    {
+      "name": "d614b9c3",
+      "displayName": "Churn Rental | Query Dump",
+      "config": {
+        "version": "1.1",
+        "source": "SELECT * FROM furlenco_gold.analytics.rental_churn_query \nLIMIT 500",
+        "dimensions": [
+          {
+            "name": "item_ids",
+            "expr": "source.item_ids",
+            "displayName": "Item Ids"
+          },
+          {
+            "name": "user_ids",
+            "expr": "source.user_ids",
+            "displayName": "User Ids"
+          },
+          {
+            "name": "order_id",
+            "expr": "source.order_id",
+            "displayName": "Order Id"
+          },
+          {
+            "name": "activation_dates",
+            "expr": "source.activation_dates",
+            "displayName": "Activation Dates"
+          },
+          {
+            "name": "bundle_id",
+            "expr": "source.bundle_id",
+            "displayName": "Bundle Id"
+          },
+          {
+            "name": "item_name",
+            "expr": "source.item_name",
+            "displayName": "Item Name"
+          },
+          {
+            "name": "return_item_state",
+            "expr": "source.return_item_state",
+            "displayName": "Return Item State"
+          },
+          {
+            "name": "composite_item_ID",
+            "expr": "source.composite_item_ID",
+            "displayName": "Composite Item ID"
+          },
+          {
+            "name": "base_price",
+            "expr": "source.base_price",
+            "displayName": "Base Price"
+          },
+          {
+            "name": "user_id",
+            "expr": "source.user_id",
+            "displayName": "User Id"
+          },
+          {
+            "name": "contact",
+            "expr": "source.contact",
+            "displayName": "Contact"
+          },
+          {
+            "name": "user_name",
+            "expr": "source.user_name",
+            "displayName": "User Name"
+          },
+          {
+            "name": "emailId",
+            "expr": "source.emailId",
+            "displayName": "Email Id"
+          },
+          {
+            "name": "fur_id",
+            "expr": "source.fur_id",
+            "displayName": "Fur Id"
+          },
+          {
+            "name": "activation_date",
+            "expr": "source.activation_date",
+            "displayName": "Activation Date"
+          },
+          {
+            "name": "pickup_date",
+            "expr": "source.pickup_date",
+            "displayName": "Pickup Date"
+          },
+          {
+            "name": "is_migrated_for_evolve",
+            "expr": "source.is_migrated_for_evolve",
+            "displayName": "Is Migrated For Evolve"
+          },
+          {
+            "name": "is_autopay_enabled",
+            "expr": "source.is_autopay_enabled",
+            "displayName": "Is Autopay Enabled"
+          },
+          {
+            "name": "ufdiscount_config",
+            "expr": "source.ufdiscount_config",
+            "displayName": "Ufdiscount Config"
+          },
+          {
+            "name": "discount_coupon",
+            "expr": "source.discount_coupon",
+            "displayName": "Discount Coupon"
+          },
+          {
+            "name": "payment_date",
+            "expr": "source.payment_date",
+            "displayName": "Payment Date"
+          },
+          {
+            "name": "charge_till_date",
+            "expr": "source.charge_till_date",
+            "displayName": "Charge Till Date"
+          },
+          {
+            "name": "applicable_on",
+            "expr": "source.applicable_on",
+            "displayName": "Applicable On"
+          },
+          {
+            "name": "TTO_amount",
+            "expr": "source.TTO_amount",
+            "displayName": "TTO Amount"
+          },
+          {
+            "name": "Transaction_type",
+            "expr": "source.Transaction_type",
+            "displayName": "Transaction Type"
+          },
+          {
+            "name": "Transaction_id",
+            "expr": "source.Transaction_id",
+            "displayName": "Transaction Id"
+          },
+          {
+            "name": "Transaction_type_detail",
+            "expr": "source.Transaction_type_detail",
+            "displayName": "Transaction Type Detail"
+          },
+          {
+            "name": "updated_at",
+            "expr": "source.updated_at",
+            "displayName": "Updated At"
+          },
+          {
+            "name": "return_item_updated_at",
+            "expr": "source.return_item_updated_at",
+            "displayName": "Return Item Updated At"
+          },
+          {
+            "name": "churn_flag",
+            "expr": "source.churn_flag",
+            "displayName": "Churn Flag"
+          },
+          {
+            "name": "start_date",
+            "expr": "source.start_date",
+            "displayName": "Start Date"
+          },
+          {
+            "name": "end_date",
+            "expr": "source.end_date",
+            "displayName": "End Date"
+          },
+          {
+            "name": "taxable_amount",
+            "expr": "source.taxable_amount",
+            "displayName": "Taxable Amount"
+          },
+          {
+            "name": "recognition_type",
+            "expr": "source.recognition_type",
+            "displayName": "Recognition Type"
+          },
+          {
+            "name": "rnk",
+            "expr": "source.rnk",
+            "displayName": "Rnk"
+          },
+          {
+            "name": "recognised_at",
+            "expr": "source.recognised_at",
+            "displayName": "Recognised At"
+          },
+          {
+            "name": "attachment_id",
+            "expr": "source.attachment_id",
+            "displayName": "Attachment Id"
+          },
+          {
+            "name": "attachment_taxable_amount",
+            "expr": "source.attachment_taxable_amount",
+            "displayName": "Attachment Taxable Amount"
+          },
+          {
+            "name": "attach_rnk",
+            "expr": "source.attach_rnk",
+            "displayName": "Attach Rnk"
+          },
+          {
+            "name": "attachment_base_price",
+            "expr": "source.attachment_base_price",
+            "displayName": "Attachment Base Price"
+          },
+          {
+            "name": "tenures",
+            "expr": "source.tenures",
+            "displayName": "Tenures"
+          },
+          {
+            "name": "vas_item_start_date",
+            "expr": "source.vas_item_start_date",
+            "displayName": "Vas Item Start Date"
+          },
+          {
+            "name": "vas_item_end_date",
+            "expr": "source.vas_item_end_date",
+            "displayName": "Vas Item End Date"
+          },
+          {
+            "name": "monthly_item_taxable_vas",
+            "expr": "source.monthly_item_taxable_vas",
+            "displayName": "Monthly Item Taxable Vas"
+          },
+          {
+            "name": "at_tenures",
+            "expr": "source.at_tenures",
+            "displayName": "At Tenures"
+          },
+          {
+            "name": "vas_attach_start_date",
+            "expr": "source.vas_attach_start_date",
+            "displayName": "Vas Attach Start Date"
+          },
+          {
+            "name": "vas_attach_end_date",
+            "expr": "source.vas_attach_end_date",
+            "displayName": "Vas Attach End Date"
+          },
+          {
+            "name": "monthly_attachment_taxable_vas",
+            "expr": "source.monthly_attachment_taxable_vas",
+            "displayName": "Monthly Attachment Taxable Vas"
+          },
+          {
+            "name": "total_taxable_amount_value",
+            "expr": "source.total_taxable_amount_value",
+            "displayName": "Total Taxable Amount Value"
+          },
+          {
+            "name": "post_ctd_pickup_days",
+            "expr": "source.post_ctd_pickup_days",
+            "displayName": "Post Ctd Pickup Days"
+          },
+          {
+            "name": "revenue_loss_day",
+            "expr": "source.revenue_loss_day",
+            "displayName": "Revenue Loss Day"
+          },
+          {
+            "name": "revenue_loss_month",
+            "expr": "source.revenue_loss_month",
+            "displayName": "Revenue Loss Month"
+          },
+          {
+            "name": "per_day_revenue",
+            "expr": "source.per_day_revenue",
+            "displayName": "Per Day Revenue"
+          },
+          {
+            "name": "item_taxableamount_vas",
+            "expr": "source.item_taxableamount_vas",
+            "displayName": "Item Taxableamount Vas"
+          },
+          {
+            "name": "attachment_taxableamount_vas",
+            "expr": "source.attachment_taxableamount_vas",
+            "displayName": "Attachment Taxableamount Vas"
+          },
+          {
+            "name": "charged_till_date_from_item",
+            "expr": "source.charged_till_date_from_item",
+            "displayName": "Charged Till Date From Item"
+          },
+          {
+            "name": "refreshed_at",
+            "expr": "source.refreshed_at",
+            "displayName": "Refreshed At"
+          }
+        ],
+        "measures": [
+          {
+            "name": "count",
+            "expr": "COUNT(*)",
+            "comment": "Represents the total number of rows in the dataset. Use this measure to count all",
+            "displayName": "Count"
+          }
+        ]
+      }
+    },
+    {
+      "name": "798efb9d",
+      "displayName": "UNLMTD Acquisition Based on Activation Date",
+      "queryLines": [
+        "-- [MIGRATED] drop materialized view unlmtd_query_base — historical Redshift note, inert (kept for context)\n",
+        "\n",
+        "WITH order_events_join AS (\n",
+        "SELECT\n",
+        "  st.id, st.entity_type, st.entity_id,\n",
+        "  st.from_state, st.to_state, st.snapshot, st.enrichments,\n",
+        "  st.created_at + INTERVAL '330 MINUTES' AS created_at,\n",
+        "  e.id AS event_id, e.name AS event_name,\n",
+        "  e.created_at + INTERVAL '330 MINUTES' AS event_created_at\n",
+        "FROM\n",
+        "  furlenco_silver.order_management_systems_evolve.state_transitions AS st\n",
+        "  LEFT JOIN furlenco_silver.order_management_systems_evolve.events AS e ON st.event_id = e.id\n",
+        "WHERE\n",
+        "  st.entity_type = 'ORDER'\n",
+        "--   AND e.name = 'ORDER_PAYMENT_SUCCEEDED'\n",
+        ")\n",
+        "\n",
+        ", order_plan_join AS (\n",
+        "SELECT\n",
+        "  p.id AS plan_id,\n",
+        "  o.id AS order_id,\n",
+        "  p.display_id AS plan_display_id,\n",
+        "  o.display_id AS order_display_id,\n",
+        "  p.user_id,\n",
+        "  p.state AS plan_state,\n",
+        "  o.state AS order_state,\n",
+        "  p.tenure_in_months,\n",
+        "  p.created_at + INTERVAL '330 MINUTES' AS plan_created_at,\n",
+        "  o.created_at + INTERVAL '330 MINUTES' AS order_created_at,\n",
+        "  p.activation_date,\n",
+        "  p.tenure_start_date,\n",
+        "  p.tenure_end_date,\n",
+        "  o.source AS order_source,\n",
+        "  o.channel AS order_channel,\n",
+        "  o.user_details_displayid::STRING AS fur_id,                                          -- [OPTIMIZED] pre-flattened scalar column — no path parsing needed\n",
+        "  p.payment_details_payableafterpaymentoffers:byCashPreTax::STRING AS byCashPreTax_from_plan,   -- [OPTIMIZED] start from the pre-flattened one-level column instead of raw payment_details\n",
+        "  o.payment_details_payableafterpaymentoffers:byCashPreTax::STRING AS byCashPreTax_from_order\n",
+        "FROM\n",
+        "  furlenco_silver.order_management_systems_evolve.plans AS p\n",
+        "  INNER JOIN furlenco_silver.order_management_systems_evolve.orders AS o ON p.id = o.plan_id\n",
+        "WHERE 1=1\n",
+        "AND o.payment_details IS NOT NULL\n",
+        "-- and plan_id = 21750\n",
+        ")\n",
+        "\n",
+        ", unlmtd_base_query AS (\n",
+        "SELECT *\n",
+        "FROM order_plan_join AS opj\n",
+        "LEFT JOIN order_events_join AS oej\n",
+        "ON opj.order_id = oej.entity_id AND oej.entity_type = 'ORDER'\n",
+        "WHERE 1=1\n",
+        ")\n",
+        "\n",
+        ", rr_schedule AS (\n",
+        "    SELECT *, ROUND(DATEDIFF(end_date, start_date) / 30.45) AS tenure           -- [MIGRATED] DATE - DATE → DATEDIFF() (Spark date subtraction returns an INTERVAL, not an int)\n",
+        "    FROM\n",
+        "        furlenco_silver.furbooks_evolve.revenue_recognition_schedules AS rrs\n",
+        "    WHERE 1=1\n",
+        "    AND rrs.state NOT IN ('CANCELLED','INVALIDATED')\n",
+        "    -- AND accountable_entity_id = 21750\n",
+        "    AND accountable_entity_type = 'PLAN'\n",
+        "    QUALIFY ROW_NUMBER() OVER (PARTITION BY accountable_entity_id, accountable_entity_type ORDER BY start_date) = 1\n",
+        ")\n",
+        "\n",
+        ", unlmtd_base_join_with_furbooks AS (\n",
+        "SELECT ubq.*\n",
+        "    ,ubq.snapshot:plan.valueAddedServices[0].paymentDetails.payableAfterPaymentOffers.byCashPreTax::STRING AS st_vas_amount_pre_tax   -- [MIGRATED] nested json_extract_path_text → chained variant path. NOTE: the pre-flattened `snapshot_plan_valueaddedservices` column is still VARIANT (arrays don't flatten into per-index scalars) — indexing it directly errors (INVALID_EXTRACT_BASE_FIELD_TYPE), confirmed via MCP, so this stays as a full path extraction from root `snapshot`\n",
+        "    ,rrs.start_date AS tenure_start_date, rrs.end_date AS tenure_end_date        -- [FLAG] pre-existing name collision with ubq.tenure_start_date/tenure_end_date — see notes\n",
+        "    ,COALESCE(rrs.tenure, ubq.tenure_in_months) AS acq_tenure_in_months\n",
+        "FROM unlmtd_base_query AS ubq\n",
+        "LEFT JOIN rr_schedule AS rrs\n",
+        "ON ubq.plan_id = rrs.accountable_entity_id\n",
+        "WHERE 1=1\n",
+        ")\n",
+        "\n",
+        ", vas_filtering AS (\n",
+        "SELECT vas.id AS vas_id, entity_type, entity_id, state AS vas_state, type, start_date AS vas_start_date,\n",
+        "        payment_details_payableafterpaymentoffers_bycashpretax, end_date AS vas_end_date, created_at + INTERVAL '330 MINUTES' AS vas_created_at   -- [OPTIMIZED] select the pre-flattened scalar column instead of the raw payment_details variant\n",
+        "FROM furlenco_silver.order_management_systems_evolve.value_added_services AS vas\n",
+        "WHERE 1=1\n",
+        "AND entity_type = 'PLAN'\n",
+        "AND user_action_type = 'CART_CHECKOUT'\n",
+        "AND state <> 'CANCELLED'\n",
+        ")\n",
+        "\n",
+        ", furbooks AS (\n",
+        "    SELECT *\n",
+        "    FROM furlenco_silver.furbooks_evolve.revenue_recognitions\n",
+        "    WHERE 1=1\n",
+        "    AND accountable_entity_type IN ('PLAN','VALUE_ADDED_SERVICE')\n",
+        "    AND state NOT IN ('CANCELLED', 'INVALIDATED')\n",
+        "    -- NOTE: original Redshift query has no deleted_at filter here; kept as literal parity per instruction\n",
+        "    QUALIFY DENSE_RANK() OVER (PARTITION BY accountable_entity_id, accountable_entity_type ORDER BY start_date) = 1\n",
+        ")\n",
+        "\n",
+        ", vas_plan_join AS (\n",
+        "SELECT ubf.*\n",
+        "    ,rr.start_date, rr.end_date\n",
+        "    ,rr.recognition_type, rr.state AS rr_state, rr.monetary_components_taxableamount::FLOAT AS taxableamount   -- [OPTIMIZED] pre-flattened scalar column\n",
+        "    ,vas_id, vas_start_date, vas_end_date, vas_created_at\n",
+        "    ,type AS vas_type\n",
+        "    ,vas.payment_details_payableafterpaymentoffers_bycashpretax::FLOAT AS vas_byCashPreTax   -- [OPTIMIZED] pre-flattened scalar column — no path parsing needed\n",
+        "FROM unlmtd_base_join_with_furbooks AS ubf\n",
+        "LEFT JOIN furbooks AS rr\n",
+        "ON ubf.plan_id = rr.accountable_entity_id AND rr.accountable_entity_type = 'PLAN'\n",
+        "LEFT JOIN vas_filtering AS vas\n",
+        "ON vas.entity_id = ubf.plan_id\n",
+        "WHERE 1=1\n",
+        ")\n",
+        "\n",
+        ", final_output_vas AS (\n",
+        "SELECT vpj.*\n",
+        "        ,rrv.state AS rrv_state\n",
+        "        ,COALESCE(COALESCE(rrv.monetary_components_taxableamount::FLOAT, vas_byCashPreTax), 0) / acq_tenure_in_months::FLOAT AS vas_taxableamount   -- [OPTIMIZED] pre-flattened scalar column\n",
+        "FROM\n",
+        "    vas_plan_join AS vpj\n",
+        "LEFT JOIN furbooks AS rrv\n",
+        "ON vpj.vas_id = rrv.accountable_entity_id AND rrv.accountable_entity_type = 'VALUE_ADDED_SERVICE'\n",
+        ")\n",
+        "\n",
+        ", unlmtd_query_base AS (\n",
+        "SELECT *, SUM(CASE WHEN event_name = 'ORDER_PAYMENT_SUCCEEDED' THEN vas_taxableamount ELSE 0 END) OVER (PARTITION BY plan_id) AS total_vas_amount\n",
+        "FROM final_output_vas\n",
+        ")\n",
+        "\n",
+        ", unlmtd_query AS (\n",
+        "SELECT * EXCEPT (vas_byCashPreTax, vas_taxableamount, vas_type, vas_id, snapshot)         -- [MIGRATED] `exclude` → Databricks `* EXCEPT (...)`\n",
+        "    ,total_vas_amount + COALESCE(taxableamount, 0) AS total_amount\n",
+        "FROM unlmtd_query_base\n",
+        "WHERE 1=1\n",
+        "AND order_state = 'FULFILLED'\n",
+        "AND event_name = 'ORDER_PAYMENT_SUCCEEDED'\n",
+        "AND activation_date IS NOT NULL\n",
+        ")\n",
+        "\n",
+        ", acq_output AS (\n",
+        "    SELECT plan_id, order_id, user_id, activation_date, fur_id, total_amount\n",
+        "    FROM unlmtd_query GROUP BY ALL\n",
+        ")\n",
+        "\n",
+        "SELECT DATE_TRUNC('MONTH', activation_date)::DATE AS acquisition_month, COUNT(DISTINCT fur_id) AS fur_id_cnt\n",
+        "    ,SUM(total_amount) AS total_revenue\n",
+        "FROM acq_output\n",
+        "WHERE 1=1\n",
+        "GROUP BY 1\n",
+        "ORDER BY acquisition_month DESC\n"
+      ]
+    },
+    {
+      "name": "22c93a62",
+      "displayName": "Gross UNLMTD count",
+      "queryLines": [
+        "-- ============================================================================\n",
+        "-- [MIGRATED] historical Redshift note, inert (kept for context)\n",
+        "-- drop materialized view unlmtd_query_base\n",
+        "-- ============================================================================\n",
+        "\n",
+        "WITH order_events_join AS (\n",
+        "  SELECT\n",
+        "    st.id, st.entity_type, st.entity_id,\n",
+        "    st.from_state, st.to_state, st.snapshot, st.enrichments,\n",
+        "    st.created_at + INTERVAL '330 MINUTES' AS created_at,\n",
+        "    e.id AS event_id, e.name AS event_name,\n",
+        "    e.created_at + INTERVAL '330 MINUTES' AS event_created_at\n",
+        "  FROM furlenco_silver.order_management_systems_evolve.state_transitions AS st    -- [TABLE] order_management_systems_evolve.state_transitions → furlenco_silver.order_management_systems_evolve.state_transitions\n",
+        "  LEFT JOIN furlenco_silver.order_management_systems_evolve.events AS e ON st.event_id = e.id   -- [TABLE] events\n",
+        "  WHERE st.entity_type = 'ORDER'\n",
+        "  --   AND e.name = 'ORDER_PAYMENT_SUCCEEDED'\n",
+        "),\n",
+        "\n",
+        "order_plan_join AS (\n",
+        "  SELECT\n",
+        "    p.id AS plan_id,\n",
+        "    o.id AS order_id,\n",
+        "    p.display_id AS plan_display_id,\n",
+        "    o.display_id AS order_display_id,\n",
+        "    p.user_id,\n",
+        "    p.state AS plan_state,\n",
+        "    o.state AS order_state,\n",
+        "    p.tenure_in_months,\n",
+        "    p.created_at + INTERVAL '330 MINUTES' AS plan_created_at,\n",
+        "    o.created_at + INTERVAL '330 MINUTES' AS order_created_at,\n",
+        "    p.activation_date,\n",
+        "    p.tenure_start_date,\n",
+        "    p.tenure_end_date,\n",
+        "    o.source AS order_source,\n",
+        "    o.channel AS order_channel,\n",
+        "    o.user_details_displayid::STRING AS fur_id,                                                   -- [OPTIMIZED] pre-flattened scalar column — verified: furlenco_silver...orders.user_details_displayid exists (DESCRIBE via MCP)\n",
+        "    p.payment_details_payableafterpaymentoffers:byCashPreTax::STRING AS byCashPreTax_from_plan,    -- [OPTIMIZED] pre-flattened one-level column (payment_details_payableafterpaymentoffers is VARIANT — verified) — needs one more path segment to reach the scalar\n",
+        "    o.payment_details_payableafterpaymentoffers:byCashPreTax::STRING AS byCashPreTax_from_order\n",
+        "  FROM furlenco_silver.order_management_systems_evolve.plans AS p        -- [TABLE] plans\n",
+        "  INNER JOIN furlenco_silver.order_management_systems_evolve.orders AS o ON p.id = o.plan_id   -- [TABLE] orders\n",
+        "  WHERE 1=1\n",
+        "    AND o.payment_details IS NOT NULL\n",
+        "  -- and plan_id = 21750\n",
+        "),\n",
+        "\n",
+        "unlmtd_base_query AS (\n",
+        "  SELECT                                                                    -- [MIGRATED] SELECT * → explicit column list (project \"No SELECT *\" rule; verified safe here — no duplicate names yet)\n",
+        "    opj.plan_id, opj.order_id, opj.plan_display_id, opj.order_display_id, opj.user_id,\n",
+        "    opj.plan_state, opj.order_state, opj.tenure_in_months, opj.plan_created_at, opj.order_created_at,\n",
+        "    opj.activation_date, opj.tenure_start_date, opj.tenure_end_date, opj.order_source, opj.order_channel,\n",
+        "    opj.fur_id, opj.byCashPreTax_from_plan, opj.byCashPreTax_from_order,\n",
+        "    oej.id, oej.entity_type, oej.entity_id, oej.from_state, oej.to_state, oej.snapshot, oej.enrichments,\n",
+        "    oej.created_at, oej.event_id, oej.event_name, oej.event_created_at\n",
+        "  FROM order_plan_join AS opj\n",
+        "  LEFT JOIN order_events_join AS oej\n",
+        "    ON opj.order_id = oej.entity_id AND oej.entity_type = 'ORDER'\n",
+        "  WHERE 1=1\n",
+        "),\n",
+        "\n",
+        "rr_schedule AS (\n",
+        "  SELECT                                                                    -- [OPTIMIZED] narrowed from SELECT * — revenue_recognition_schedules carries ~30 Databricks-flattened variant sub-columns that don't exist in the Redshift source and aren't used anywhere downstream; only these 3 (+ computed tenure) ever get consumed (see unlmtd_base_join_with_furbooks)\n",
+        "    accountable_entity_id, start_date, end_date,\n",
+        "    ROUND(DATEDIFF(day, start_date, end_date) / 30.45) AS tenure            -- [MIGRATED] end_date - start_date → DATEDIFF(day, start_date, end_date) — Spark date subtraction returns an INTERVAL, not an int. Validated against live data via MCP.\n",
+        "  FROM furlenco_silver.furbooks_evolve.revenue_recognition_schedules AS rrs    -- [TABLE] furbooks_evolve.Revenue_Recognition_Schedules → furlenco_silver.furbooks_evolve.revenue_recognition_schedules\n",
+        "  WHERE 1=1\n",
+        "    AND rrs.state NOT IN ('CANCELLED','INVALIDATED')\n",
+        "    -- AND accountable_entity_id = 21750\n",
+        "    AND rrs.accountable_entity_type = 'PLAN'\n",
+        "  QUALIFY ROW_NUMBER() OVER (PARTITION BY accountable_entity_id, accountable_entity_type ORDER BY start_date) = 1\n",
+        "),\n",
+        "\n",
+        "unlmtd_base_join_with_furbooks AS (\n",
+        "  SELECT                                                                    -- [MIGRATED] SELECT ubq.* → explicit column list\n",
+        "    ubq.plan_id, ubq.order_id, ubq.plan_display_id, ubq.order_display_id, ubq.user_id,\n",
+        "    ubq.plan_state, ubq.order_state, ubq.tenure_in_months, ubq.plan_created_at, ubq.order_created_at,\n",
+        "    ubq.activation_date, ubq.tenure_start_date, ubq.tenure_end_date, ubq.order_source, ubq.order_channel,\n",
+        "    ubq.fur_id, ubq.byCashPreTax_from_plan, ubq.byCashPreTax_from_order,\n",
+        "    ubq.id, ubq.entity_type, ubq.entity_id, ubq.from_state, ubq.to_state, ubq.snapshot, ubq.enrichments,\n",
+        "    ubq.created_at, ubq.event_id, ubq.event_name, ubq.event_created_at,\n",
+        "    ubq.snapshot:plan.valueAddedServices[0].paymentDetails.payableAfterPaymentOffers.byCashPreTax::STRING AS st_vas_amount_pre_tax,  -- [MIGRATED] nested json_extract_path_text → chained variant path. [FLAG] the flattened variant for this path is still VARIANT and arrays don't flatten to per-index scalars (confirmed via MCP: querying it runs, but stays NULL unless populated) — kept as a full path extraction from the root snapshot column. Validated via MCP (runs without error).\n",
+        "    rrs.start_date AS tenure_start_date, rrs.end_date AS tenure_end_date,    -- [FLAG] DUPLICATE OUTPUT COLUMN NAME — this CTE's own tenure_start_date/tenure_end_date (line above, from ubq/plans) now collide with these new ones (from the revenue schedule). Harmless because nothing downstream references either bare name directly, but this is exactly why every CTE from here on must keep a wildcard (`.*`) passthrough instead of naming columns explicitly — `ubf.tenure_start_date` would be an AMBIGUOUS_REFERENCE error in Spark once ubf carries two columns with that name.\n",
+        "    COALESCE(rrs.tenure, ubq.tenure_in_months) AS acq_tenure_in_months\n",
+        "  FROM unlmtd_base_query AS ubq\n",
+        "  LEFT JOIN rr_schedule AS rrs\n",
+        "    ON ubq.plan_id = rrs.accountable_entity_id\n",
+        "  WHERE 1=1\n",
+        "),\n",
+        "\n",
+        "vas_filtering AS (\n",
+        "  SELECT\n",
+        "    vas.id AS vas_id, vas.entity_type, vas.entity_id, vas.state AS vas_state, vas.type,\n",
+        "    vas.start_date AS vas_start_date,\n",
+        "    vas.payment_details_payableafterpaymentoffers_bycashpretax,     -- [OPTIMIZED] pre-flattened scalar column (verified via MCP against live data) — replaces the raw payment_details path extraction the original Redshift does downstream\n",
+        "    vas.end_date AS vas_end_date,\n",
+        "    vas.created_at + INTERVAL '330 MINUTES' AS vas_created_at\n",
+        "  FROM furlenco_silver.order_management_systems_evolve.value_added_services AS vas    -- [TABLE] Value_Added_Services → value_added_services\n",
+        "  WHERE 1=1\n",
+        "    AND vas.entity_type = 'PLAN'\n",
+        "    AND vas.user_action_type = 'CART_CHECKOUT'\n",
+        "    AND vas.state <> 'CANCELLED'\n",
+        "),\n",
+        "\n",
+        "furbooks AS (\n",
+        "  SELECT                                                                    -- [OPTIMIZED] narrowed from SELECT * — revenue_recognitions carries ~20 flattened variant sub-columns not used anywhere; only these are ever consumed downstream (deleted_at is filtered on below but not selected — WHERE can reference it without projecting it)\n",
+        "    accountable_entity_id, accountable_entity_type, start_date, end_date,\n",
+        "    recognition_type, state, monetary_components_taxableamount\n",
+        "  FROM furlenco_silver.furbooks_evolve.revenue_recognitions    -- [TABLE] furbooks_evolve.revenue_recognitions\n",
+        "  WHERE 1=1\n",
+        "    AND accountable_entity_type IN ('PLAN','VALUE_ADDED_SERVICE')\n",
+        "    AND state NOT IN ('CANCELLED', 'INVALIDATED')\n",
+        "    AND deleted_at IS NULL    -- [RULE] added per project data contract (\"deleted_at IS NULL on revenue_recognitions — ALWAYS\"); not present in the original Redshift proc. Say so if you want strict literal parity instead. Validated via MCP against live data.\n",
+        "  QUALIFY DENSE_RANK() OVER (PARTITION BY accountable_entity_id, accountable_entity_type ORDER BY start_date) = 1\n",
+        "),\n",
+        "\n",
+        "vas_plan_join AS (\n",
+        "  SELECT ubf.*                                                              -- [FLAG] MUST stay a wildcard — ubf (unlmtd_base_join_with_furbooks) carries duplicate-named tenure_start_date/tenure_end_date columns; naming ubf.tenure_start_date explicitly would be an ambiguous reference\n",
+        "    ,rr.start_date, rr.end_date\n",
+        "    ,rr.recognition_type, rr.state AS rr_state, rr.monetary_components_taxableamount::DOUBLE AS taxableamount   -- [OPTIMIZED] pre-flattened scalar column (verified); [MIGRATED] ::float → ::DOUBLE\n",
+        "    ,vas_id, vas_start_date, vas_end_date, vas_created_at\n",
+        "    ,type AS vas_type\n",
+        "    ,vas.payment_details_payableafterpaymentoffers_bycashpretax::DOUBLE AS vas_byCashPreTax    -- [OPTIMIZED] pre-flattened scalar column — no path parsing needed; [MIGRATED] ::float → ::DOUBLE\n",
+        "  FROM unlmtd_base_join_with_furbooks AS ubf\n",
+        "  LEFT JOIN furbooks AS rr\n",
+        "    ON ubf.plan_id = rr.accountable_entity_id AND rr.accountable_entity_type = 'PLAN'\n",
+        "  LEFT JOIN vas_filtering AS vas\n",
+        "    ON vas.entity_id = ubf.plan_id\n",
+        "  WHERE 1=1\n",
+        "),\n",
+        "\n",
+        "final_output_vas AS (\n",
+        "  SELECT vpj.*                                                              -- [FLAG] MUST stay a wildcard — inherits the same duplicate-column lineage from ubf via vas_plan_join\n",
+        "    ,rrv.state AS rrv_state\n",
+        "    ,COALESCE(COALESCE(rrv.monetary_components_taxableamount::DOUBLE, vas_byCashPreTax), 0) / acq_tenure_in_months::DOUBLE AS vas_taxableamount   -- [OPTIMIZED] pre-flattened scalar column; [MIGRATED] ::float → ::DOUBLE\n",
+        "  FROM vas_plan_join AS vpj\n",
+        "  LEFT JOIN furbooks AS rrv\n",
+        "    ON vpj.vas_id = rrv.accountable_entity_id AND rrv.accountable_entity_type = 'VALUE_ADDED_SERVICE'\n",
+        "),\n",
+        "\n",
+        "unlmtd_query_base AS (\n",
+        "  SELECT *, SUM(CASE WHEN event_name = 'ORDER_PAYMENT_SUCCEEDED' THEN vas_taxableamount ELSE 0 END) OVER (PARTITION BY plan_id) AS total_vas_amount   -- [FLAG] MUST stay a wildcard — same duplicate-column lineage\n",
+        "  FROM final_output_vas\n",
+        "),\n",
+        "\n",
+        "unlmtd_query AS (\n",
+        "  SELECT * EXCEPT (vas_bycashpretax, vas_taxableamount, vas_type, vas_id, snapshot)    -- [MIGRATED] exclude → * EXCEPT (...). [FLAG] wildcard kept for the same duplicate-column reason — EXCEPT doesn't require naming the duplicated tenure_start_date/tenure_end_date, so it's unaffected\n",
+        "    ,total_vas_amount + COALESCE(taxableamount, 0) AS total_amount\n",
+        "  FROM unlmtd_query_base\n",
+        "  WHERE 1=1\n",
+        "    AND event_name = 'CART_CHECKED_OUT'\n",
+        "),\n",
+        "\n",
+        "failed_orders AS (\n",
+        "  SELECT plan_id\n",
+        "  FROM unlmtd_query_base\n",
+        "  WHERE 1=1\n",
+        "    AND from_state = 'AWAITING_PAYMENT'\n",
+        "    AND to_state = 'CANCELLED'\n",
+        ")\n",
+        "\n",
+        "SELECT\n",
+        "  DATE_TRUNC('month', created_at)::DATE AS plan_order_date,    -- [FLAG] bare created_at resolves to state_transitions.created_at (from order_events_join) — NOT plan_created_at or order_created_at, which were aliased away earlier in the chain specifically to avoid this collision\n",
+        "  COUNT(DISTINCT plan_id) AS gross_plan_count,\n",
+        "  COUNT(DISTINCT fur_id) AS gross_fur_count,\n",
+        "  SUM(byCashPreTax_from_order::DECIMAL(10,2)) AS gross_amount\n",
+        "FROM unlmtd_query\n",
+        "WHERE 1=1\n",
+        "  AND plan_id NOT IN (SELECT plan_id FROM failed_orders)    -- [FLAG] NOT IN with a subquery is NULL-unsafe — if failed_orders.plan_id ever contains NULL, this silently excludes ALL rows. plan_id here comes from a NOT NULL join key on state_transitions filtered to entity_type='ORDER', so risk is low, but switch to NOT EXISTS (...) if you want it hardened.\n",
+        "GROUP BY 1\n",
+        "ORDER BY 1 DESC\n"
+      ]
+    },
+    {
+      "name": "05a5e167",
+      "displayName": "Net UNLMTD Count",
+      "queryLines": [
+        "-- ============================================================================\n",
+        "-- [MIGRATED] historical Redshift note, inert (kept for context)\n",
+        "-- drop materialized view unlmtd_query_base\n",
+        "-- ============================================================================\n",
+        "-- NOTE: order_events_join through unlmtd_query_base below are byte-for-byte the\n",
+        "-- same CTEs as unlmtd_gross_acquisition_revenue_databricks.sql (same source\n",
+        "-- Redshift base). All [TABLE]/[OPTIMIZED]/[FLAG] annotations and MCP validation\n",
+        "-- from that migration apply unchanged here — see that file for the detailed\n",
+        "-- reasoning. Only unlmtd_query onward differs (see notes at that CTE).\n",
+        "-- ============================================================================\n",
+        "\n",
+        "WITH order_events_join AS (\n",
+        "  SELECT\n",
+        "    st.id, st.entity_type, st.entity_id,\n",
+        "    st.from_state, st.to_state, st.snapshot, st.enrichments,\n",
+        "    st.created_at + INTERVAL '330 MINUTES' AS created_at,\n",
+        "    e.id AS event_id, e.name AS event_name,\n",
+        "    e.created_at + INTERVAL '330 MINUTES' AS event_created_at\n",
+        "  FROM furlenco_silver.order_management_systems_evolve.state_transitions AS st    -- [TABLE] order_management_systems_evolve.state_transitions → furlenco_silver.order_management_systems_evolve.state_transitions\n",
+        "  LEFT JOIN furlenco_silver.order_management_systems_evolve.events AS e ON st.event_id = e.id   -- [TABLE] events\n",
+        "  WHERE st.entity_type = 'ORDER'\n",
+        "  --   AND e.name = 'ORDER_PAYMENT_SUCCEEDED'\n",
+        "),\n",
+        "\n",
+        "order_plan_join AS (\n",
+        "  SELECT\n",
+        "    p.id AS plan_id,\n",
+        "    o.id AS order_id,\n",
+        "    p.display_id AS plan_display_id,\n",
+        "    o.display_id AS order_display_id,\n",
+        "    p.user_id,\n",
+        "    p.state AS plan_state,\n",
+        "    o.state AS order_state,\n",
+        "    p.tenure_in_months,\n",
+        "    p.created_at + INTERVAL '330 MINUTES' AS plan_created_at,\n",
+        "    o.created_at + INTERVAL '330 MINUTES' AS order_created_at,\n",
+        "    p.activation_date,\n",
+        "    p.tenure_start_date,\n",
+        "    p.tenure_end_date,\n",
+        "    o.source AS order_source,\n",
+        "    o.channel AS order_channel,\n",
+        "    o.user_details_displayid::STRING AS fur_id,                                                   -- [OPTIMIZED] pre-flattened scalar column — verified: furlenco_silver...orders.user_details_displayid exists (DESCRIBE via MCP)\n",
+        "    p.payment_details_payableafterpaymentoffers:byCashPreTax::STRING AS byCashPreTax_from_plan,    -- [OPTIMIZED] pre-flattened one-level column (payment_details_payableafterpaymentoffers is VARIANT — verified) — needs one more path segment to reach the scalar\n",
+        "    o.payment_details_payableafterpaymentoffers:byCashPreTax::STRING AS byCashPreTax_from_order\n",
+        "  FROM furlenco_silver.order_management_systems_evolve.plans AS p        -- [TABLE] plans\n",
+        "  INNER JOIN furlenco_silver.order_management_systems_evolve.orders AS o ON p.id = o.plan_id   -- [TABLE] orders\n",
+        "  WHERE 1=1\n",
+        "    AND o.payment_details IS NOT NULL\n",
+        "  -- and plan_id = 21750\n",
+        "),\n",
+        "\n",
+        "unlmtd_base_query AS (\n",
+        "  SELECT                                                                    -- [MIGRATED] SELECT * → explicit column list (project \"No SELECT *\" rule; verified safe here — no duplicate names yet)\n",
+        "    opj.plan_id, opj.order_id, opj.plan_display_id, opj.order_display_id, opj.user_id,\n",
+        "    opj.plan_state, opj.order_state, opj.tenure_in_months, opj.plan_created_at, opj.order_created_at,\n",
+        "    opj.activation_date, opj.tenure_start_date, opj.tenure_end_date, opj.order_source, opj.order_channel,\n",
+        "    opj.fur_id, opj.byCashPreTax_from_plan, opj.byCashPreTax_from_order,\n",
+        "    oej.id, oej.entity_type, oej.entity_id, oej.from_state, oej.to_state, oej.snapshot, oej.enrichments,\n",
+        "    oej.created_at, oej.event_id, oej.event_name, oej.event_created_at\n",
+        "  FROM order_plan_join AS opj\n",
+        "  LEFT JOIN order_events_join AS oej\n",
+        "    ON opj.order_id = oej.entity_id AND oej.entity_type = 'ORDER'\n",
+        "  WHERE 1=1\n",
+        "),\n",
+        "\n",
+        "rr_schedule AS (\n",
+        "  SELECT                                                                    -- [OPTIMIZED] narrowed from SELECT * — revenue_recognition_schedules carries ~30 Databricks-flattened variant sub-columns that don't exist in the Redshift source and aren't used anywhere downstream; only these 3 (+ computed tenure) ever get consumed (see unlmtd_base_join_with_furbooks)\n",
+        "    accountable_entity_id, start_date, end_date,\n",
+        "    ROUND(DATEDIFF(day, start_date, end_date) / 30.45) AS tenure            -- [MIGRATED] end_date - start_date → DATEDIFF(day, start_date, end_date) — Spark date subtraction returns an INTERVAL, not an int. Validated against live data via MCP.\n",
+        "  FROM furlenco_silver.furbooks_evolve.revenue_recognition_schedules AS rrs    -- [TABLE] furbooks_evolve.Revenue_Recognition_Schedules → furlenco_silver.furbooks_evolve.revenue_recognition_schedules\n",
+        "  WHERE 1=1\n",
+        "    AND rrs.state NOT IN ('CANCELLED','INVALIDATED')\n",
+        "    -- AND accountable_entity_id = 21750\n",
+        "    AND rrs.accountable_entity_type = 'PLAN'\n",
+        "  QUALIFY ROW_NUMBER() OVER (PARTITION BY accountable_entity_id, accountable_entity_type ORDER BY start_date) = 1\n",
+        "),\n",
+        "\n",
+        "unlmtd_base_join_with_furbooks AS (\n",
+        "  SELECT                                                                    -- [MIGRATED] SELECT ubq.* → explicit column list\n",
+        "    ubq.plan_id, ubq.order_id, ubq.plan_display_id, ubq.order_display_id, ubq.user_id,\n",
+        "    ubq.plan_state, ubq.order_state, ubq.tenure_in_months, ubq.plan_created_at, ubq.order_created_at,\n",
+        "    ubq.activation_date, ubq.tenure_start_date, ubq.tenure_end_date, ubq.order_source, ubq.order_channel,\n",
+        "    ubq.fur_id, ubq.byCashPreTax_from_plan, ubq.byCashPreTax_from_order,\n",
+        "    ubq.id, ubq.entity_type, ubq.entity_id, ubq.from_state, ubq.to_state, ubq.snapshot, ubq.enrichments,\n",
+        "    ubq.created_at, ubq.event_id, ubq.event_name, ubq.event_created_at,\n",
+        "    ubq.snapshot:plan.valueAddedServices[0].paymentDetails.payableAfterPaymentOffers.byCashPreTax::STRING AS st_vas_amount_pre_tax,  -- [MIGRATED] nested json_extract_path_text → chained variant path. [FLAG] the flattened variant for this path is still VARIANT and arrays don't flatten to per-index scalars (confirmed via MCP: querying it runs, but stays NULL unless populated) — kept as a full path extraction from the root snapshot column. Validated via MCP (runs without error).\n",
+        "    rrs.start_date AS tenure_start_date, rrs.end_date AS tenure_end_date,    -- [FLAG] DUPLICATE OUTPUT COLUMN NAME — this CTE's own tenure_start_date/tenure_end_date (line above, from ubq/plans) now collide with these new ones (from the revenue schedule). Harmless because nothing downstream references either bare name directly, but this is exactly why every CTE from here on must keep a wildcard (`.*`) passthrough instead of naming columns explicitly — `ubf.tenure_start_date` would be an AMBIGUOUS_REFERENCE error in Spark once ubf carries two columns with that name.\n",
+        "    COALESCE(rrs.tenure, ubq.tenure_in_months) AS acq_tenure_in_months\n",
+        "  FROM unlmtd_base_query AS ubq\n",
+        "  LEFT JOIN rr_schedule AS rrs\n",
+        "    ON ubq.plan_id = rrs.accountable_entity_id\n",
+        "  WHERE 1=1\n",
+        "),\n",
+        "\n",
+        "vas_filtering AS (\n",
+        "  SELECT\n",
+        "    vas.id AS vas_id, vas.entity_type, vas.entity_id, vas.state AS vas_state, vas.type,\n",
+        "    vas.start_date AS vas_start_date,\n",
+        "    vas.payment_details_payableafterpaymentoffers_bycashpretax,     -- [OPTIMIZED] pre-flattened scalar column (verified via MCP against live data) — replaces the raw payment_details path extraction the original Redshift does downstream\n",
+        "    vas.end_date AS vas_end_date,\n",
+        "    vas.created_at + INTERVAL '330 MINUTES' AS vas_created_at\n",
+        "  FROM furlenco_silver.order_management_systems_evolve.value_added_services AS vas    -- [TABLE] Value_Added_Services → value_added_services\n",
+        "  WHERE 1=1\n",
+        "    AND vas.entity_type = 'PLAN'\n",
+        "    AND vas.user_action_type = 'CART_CHECKOUT'\n",
+        "    AND vas.state <> 'CANCELLED'\n",
+        "),\n",
+        "\n",
+        "furbooks AS (\n",
+        "  SELECT                                                                    -- [OPTIMIZED] narrowed from SELECT * — revenue_recognitions carries ~20 flattened variant sub-columns not used anywhere; only these are ever consumed downstream (deleted_at is filtered on below but not selected — WHERE can reference it without projecting it)\n",
+        "    accountable_entity_id, accountable_entity_type, start_date, end_date,\n",
+        "    recognition_type, state, monetary_components_taxableamount\n",
+        "  FROM furlenco_silver.furbooks_evolve.revenue_recognitions    -- [TABLE] furbooks_evolve.revenue_recognitions\n",
+        "  WHERE 1=1\n",
+        "    AND accountable_entity_type IN ('PLAN','VALUE_ADDED_SERVICE')\n",
+        "    AND state NOT IN ('CANCELLED', 'INVALIDATED')\n",
+        "    AND deleted_at IS NULL    -- [RULE] added per project data contract (\"deleted_at IS NULL on revenue_recognitions — ALWAYS\"); not present in the original Redshift proc. Say so if you want strict literal parity instead. Validated via MCP against live data.\n",
+        "  QUALIFY DENSE_RANK() OVER (PARTITION BY accountable_entity_id, accountable_entity_type ORDER BY start_date) = 1\n",
+        "),\n",
+        "\n",
+        "vas_plan_join AS (\n",
+        "  SELECT ubf.*                                                              -- [FLAG] MUST stay a wildcard — ubf (unlmtd_base_join_with_furbooks) carries duplicate-named tenure_start_date/tenure_end_date columns; naming ubf.tenure_start_date explicitly would be an ambiguous reference\n",
+        "    ,rr.start_date, rr.end_date\n",
+        "    ,rr.recognition_type, rr.state AS rr_state, rr.monetary_components_taxableamount::DOUBLE AS taxableamount   -- [OPTIMIZED] pre-flattened scalar column (verified); [MIGRATED] ::float → ::DOUBLE\n",
+        "    ,vas_id, vas_start_date, vas_end_date, vas_created_at\n",
+        "    ,type AS vas_type\n",
+        "    ,vas.payment_details_payableafterpaymentoffers_bycashpretax::DOUBLE AS vas_byCashPreTax    -- [OPTIMIZED] pre-flattened scalar column — no path parsing needed; [MIGRATED] ::float → ::DOUBLE\n",
+        "  FROM unlmtd_base_join_with_furbooks AS ubf\n",
+        "  LEFT JOIN furbooks AS rr\n",
+        "    ON ubf.plan_id = rr.accountable_entity_id AND rr.accountable_entity_type = 'PLAN'\n",
+        "  LEFT JOIN vas_filtering AS vas\n",
+        "    ON vas.entity_id = ubf.plan_id\n",
+        "  WHERE 1=1\n",
+        "),\n",
+        "\n",
+        "final_output_vas AS (\n",
+        "  SELECT vpj.*                                                              -- [FLAG] MUST stay a wildcard — inherits the same duplicate-column lineage from ubf via vas_plan_join\n",
+        "    ,rrv.state AS rrv_state\n",
+        "    ,COALESCE(COALESCE(rrv.monetary_components_taxableamount::DOUBLE, vas_byCashPreTax), 0) / acq_tenure_in_months::DOUBLE AS vas_taxableamount   -- [OPTIMIZED] pre-flattened scalar column; [MIGRATED] ::float → ::DOUBLE\n",
+        "  FROM vas_plan_join AS vpj\n",
+        "  LEFT JOIN furbooks AS rrv\n",
+        "    ON vpj.vas_id = rrv.accountable_entity_id AND rrv.accountable_entity_type = 'VALUE_ADDED_SERVICE'\n",
+        "),\n",
+        "\n",
+        "unlmtd_query_base AS (\n",
+        "  SELECT *, SUM(CASE WHEN event_name = 'ORDER_PAYMENT_SUCCEEDED' THEN vas_taxableamount ELSE 0 END) OVER (PARTITION BY plan_id) AS total_vas_amount   -- [FLAG] MUST stay a wildcard — same duplicate-column lineage\n",
+        "  FROM final_output_vas\n",
+        "),\n",
+        "\n",
+        "unlmtd_query AS (\n",
+        "  SELECT * EXCEPT (vas_bycashpretax, vas_taxableamount, vas_type, vas_id, snapshot)    -- [MIGRATED] exclude → * EXCEPT (...). [FLAG] wildcard kept for the same duplicate-column reason — EXCEPT doesn't require naming the duplicated tenure_start_date/tenure_end_date, so it's unaffected\n",
+        "    ,total_vas_amount + COALESCE(taxableamount, 0) AS total_amount\n",
+        "  FROM unlmtd_query_base\n",
+        "  WHERE 1=1\n",
+        "  -- [FLAG] Unlike unlmtd_gross_acquisition_revenue_databricks.sql, this CTE does NOT filter event_name = 'CART_CHECKED_OUT' here — every event row per plan survives into unlmtd_query. The CART_CHECKED_OUT filter is applied per-metric via CASE WHEN in the final SELECT below instead. This means unlmtd_query itself is NOT one-row-per-plan; only the final GROUP BY output is.\n",
+        "),\n",
+        "\n",
+        "failed_orders AS (\n",
+        "  SELECT plan_id\n",
+        "  FROM unlmtd_query_base\n",
+        "  WHERE 1=1\n",
+        "    AND from_state = 'AWAITING_PAYMENT'\n",
+        "    AND to_state = 'CANCELLED'\n",
+        "),\n",
+        "\n",
+        "cancelled_orders AS (    -- [NEW] not present in the \"gross\" sibling query — a distinct concept from failed_orders\n",
+        "  SELECT plan_id\n",
+        "  FROM unlmtd_query_base\n",
+        "  WHERE 1=1\n",
+        "    AND from_state <> 'AWAITING_PAYMENT'\n",
+        "    AND to_state = 'CANCELLED'\n",
+        "  -- [FLAG] failed_orders = payment never completed (AWAITING_PAYMENT → CANCELLED). cancelled_orders = cancelled from any OTHER state (i.e. after progressing past payment) → CANCELLED. These are mutually exclusive by construction (from_state = vs <> 'AWAITING_PAYMENT') and both get excluded below — don't conflate the two when explaining this metric.\n",
+        ")\n",
+        "\n",
+        "SELECT\n",
+        "  DATE_TRUNC('month', created_at)::DATE AS plan_order_date,    -- [FLAG] bare created_at resolves to state_transitions.created_at (from order_events_join) — NOT plan_created_at or order_created_at, which were aliased away earlier in the chain specifically to avoid this collision\n",
+        "  COUNT(DISTINCT CASE WHEN event_name = 'CART_CHECKED_OUT' THEN plan_id END) AS net_plan_count,\n",
+        "  COUNT(DISTINCT CASE WHEN event_name = 'CART_CHECKED_OUT' THEN fur_id END) AS net_fur_cnt,\n",
+        "  SUM(CASE WHEN event_name = 'CART_CHECKED_OUT' THEN byCashPreTax_from_order::DECIMAL(10,2) END) AS net_amount\n",
+        "FROM unlmtd_query\n",
+        "WHERE 1=1\n",
+        "  AND plan_id NOT IN (SELECT plan_id FROM failed_orders)      -- [FLAG] NOT IN with a subquery is NULL-unsafe — see the gross-query sibling for the same caveat; plan_id here is a non-null join key so risk is low\n",
+        "  AND plan_id NOT IN (SELECT plan_id FROM cancelled_orders)   -- [FLAG] same NULL-safety caveat as above\n",
+        "GROUP BY 1\n",
+        "ORDER BY 1 DESC\n"
+      ]
+    },
+    {
+      "name": "c7eb7b1a",
+      "displayName": "UNLMTD Acquisition Based on Activation Date | Dump",
+      "queryLines": [
+        "-- ============================================================================\n",
+        "-- [MIGRATED] historical Redshift note, inert (kept for context)\n",
+        "-- drop materialized view unlmtd_query_base\n",
+        "-- ============================================================================\n",
+        "-- NOTE: order_events_join through unlmtd_query_base below are byte-for-byte the\n",
+        "-- same CTEs as unlmtd_gross_acquisition_revenue_databricks.sql and\n",
+        "-- unlmtd_net_acquisition_revenue_databricks.sql (same source Redshift base).\n",
+        "-- All [TABLE]/[OPTIMIZED]/[FLAG] annotations and MCP validation from those\n",
+        "-- migrations apply unchanged here — see those files for detailed reasoning.\n",
+        "-- This is the plainest variant of the family: no CART_CHECKED_OUT filter, no\n",
+        "-- failed_orders/cancelled_orders exclusion, no aggregation — just the raw\n",
+        "-- unlmtd_query_base feed (one row per plan per event) with total_amount added,\n",
+        "-- matching the original Redshift materialized view this replaces.\n",
+        "-- ============================================================================\n",
+        "\n",
+        "WITH order_events_join AS (\n",
+        "  SELECT\n",
+        "    st.id, st.entity_type, st.entity_id,\n",
+        "    st.from_state, st.to_state, st.snapshot, st.enrichments,\n",
+        "    st.created_at + INTERVAL '330 MINUTES' AS created_at,\n",
+        "    e.id AS event_id, e.name AS event_name,\n",
+        "    e.created_at + INTERVAL '330 MINUTES' AS event_created_at\n",
+        "  FROM furlenco_silver.order_management_systems_evolve.state_transitions AS st    -- [TABLE] order_management_systems_evolve.state_transitions → furlenco_silver.order_management_systems_evolve.state_transitions\n",
+        "  LEFT JOIN furlenco_silver.order_management_systems_evolve.events AS e ON st.event_id = e.id   -- [TABLE] events\n",
+        "  WHERE st.entity_type = 'ORDER'\n",
+        "  --   AND e.name = 'ORDER_PAYMENT_SUCCEEDED'\n",
+        "),\n",
+        "\n",
+        "order_plan_join AS (\n",
+        "  SELECT\n",
+        "    p.id AS plan_id,\n",
+        "    o.id AS order_id,\n",
+        "    p.display_id AS plan_display_id,\n",
+        "    o.display_id AS order_display_id,\n",
+        "    p.user_id,\n",
+        "    p.state AS plan_state,\n",
+        "    o.state AS order_state,\n",
+        "    p.tenure_in_months,\n",
+        "    p.created_at + INTERVAL '330 MINUTES' AS plan_created_at,\n",
+        "    o.created_at + INTERVAL '330 MINUTES' AS order_created_at,\n",
+        "    p.activation_date,\n",
+        "    p.tenure_start_date,\n",
+        "    p.tenure_end_date,\n",
+        "    o.source AS order_source,\n",
+        "    o.channel AS order_channel,\n",
+        "    o.user_details_displayid::STRING AS fur_id,                                                   -- [OPTIMIZED] pre-flattened scalar column — verified: furlenco_silver...orders.user_details_displayid exists (DESCRIBE via MCP)\n",
+        "    p.payment_details_payableafterpaymentoffers:byCashPreTax::STRING AS byCashPreTax_from_plan,    -- [OPTIMIZED] pre-flattened one-level column (payment_details_payableafterpaymentoffers is VARIANT — verified) — needs one more path segment to reach the scalar\n",
+        "    o.payment_details_payableafterpaymentoffers:byCashPreTax::STRING AS byCashPreTax_from_order\n",
+        "  FROM furlenco_silver.order_management_systems_evolve.plans AS p        -- [TABLE] plans\n",
+        "  INNER JOIN furlenco_silver.order_management_systems_evolve.orders AS o ON p.id = o.plan_id   -- [TABLE] orders\n",
+        "  WHERE 1=1\n",
+        "    AND o.payment_details IS NOT NULL\n",
+        "  -- and plan_id = 21750\n",
+        "),\n",
+        "\n",
+        "unlmtd_base_query AS (\n",
+        "  SELECT                                                                    -- [MIGRATED] SELECT * → explicit column list (project \"No SELECT *\" rule; verified safe here — no duplicate names yet)\n",
+        "    opj.plan_id, opj.order_id, opj.plan_display_id, opj.order_display_id, opj.user_id,\n",
+        "    opj.plan_state, opj.order_state, opj.tenure_in_months, opj.plan_created_at, opj.order_created_at,\n",
+        "    opj.activation_date, opj.tenure_start_date, opj.tenure_end_date, opj.order_source, opj.order_channel,\n",
+        "    opj.fur_id, opj.byCashPreTax_from_plan, opj.byCashPreTax_from_order,\n",
+        "    oej.id, oej.entity_type, oej.entity_id, oej.from_state, oej.to_state, oej.snapshot, oej.enrichments,\n",
+        "    oej.created_at, oej.event_id, oej.event_name, oej.event_created_at\n",
+        "  FROM order_plan_join AS opj\n",
+        "  LEFT JOIN order_events_join AS oej\n",
+        "    ON opj.order_id = oej.entity_id AND oej.entity_type = 'ORDER'\n",
+        "  WHERE 1=1\n",
+        "),\n",
+        "\n",
+        "rr_schedule AS (\n",
+        "  SELECT                                                                    -- [OPTIMIZED] narrowed from SELECT * — revenue_recognition_schedules carries ~30 Databricks-flattened variant sub-columns that don't exist in the Redshift source and aren't used anywhere downstream; only these 3 (+ computed tenure) ever get consumed (see unlmtd_base_join_with_furbooks)\n",
+        "    accountable_entity_id, start_date, end_date,\n",
+        "    ROUND(DATEDIFF(day, start_date, end_date) / 30.45) AS tenure            -- [MIGRATED] end_date - start_date → DATEDIFF(day, start_date, end_date) — Spark date subtraction returns an INTERVAL, not an int. Validated against live data via MCP.\n",
+        "  FROM furlenco_silver.furbooks_evolve.revenue_recognition_schedules AS rrs    -- [TABLE] furbooks_evolve.Revenue_Recognition_Schedules → furlenco_silver.furbooks_evolve.revenue_recognition_schedules\n",
+        "  WHERE 1=1\n",
+        "    AND rrs.state NOT IN ('CANCELLED','INVALIDATED')\n",
+        "    -- AND accountable_entity_id = 21750\n",
+        "    AND rrs.accountable_entity_type = 'PLAN'\n",
+        "  QUALIFY ROW_NUMBER() OVER (PARTITION BY accountable_entity_id, accountable_entity_type ORDER BY start_date) = 1\n",
+        "),\n",
+        "\n",
+        "unlmtd_base_join_with_furbooks AS (\n",
+        "  SELECT                                                                    -- [MIGRATED] SELECT ubq.* → explicit column list\n",
+        "    ubq.plan_id, ubq.order_id, ubq.plan_display_id, ubq.order_display_id, ubq.user_id,\n",
+        "    ubq.plan_state, ubq.order_state, ubq.tenure_in_months, ubq.plan_created_at, ubq.order_created_at,\n",
+        "    ubq.activation_date, ubq.tenure_start_date, ubq.tenure_end_date, ubq.order_source, ubq.order_channel,\n",
+        "    ubq.fur_id, ubq.byCashPreTax_from_plan, ubq.byCashPreTax_from_order,\n",
+        "    ubq.id, ubq.entity_type, ubq.entity_id, ubq.from_state, ubq.to_state, ubq.snapshot, ubq.enrichments,\n",
+        "    ubq.created_at, ubq.event_id, ubq.event_name, ubq.event_created_at,\n",
+        "    ubq.snapshot:plan.valueAddedServices[0].paymentDetails.payableAfterPaymentOffers.byCashPreTax::STRING AS st_vas_amount_pre_tax,  -- [MIGRATED] nested json_extract_path_text → chained variant path. [FLAG] the flattened variant for this path is still VARIANT and arrays don't flatten to per-index scalars (confirmed via MCP: querying it runs, but stays NULL unless populated) — kept as a full path extraction from the root snapshot column. Validated via MCP (runs without error).\n",
+        "    rrs.start_date AS tenure_start_date, rrs.end_date AS tenure_end_date,    -- [FLAG] DUPLICATE OUTPUT COLUMN NAME — this CTE's own tenure_start_date/tenure_end_date (line above, from ubq/plans) now collide with these new ones (from the revenue schedule). Harmless because nothing downstream references either bare name directly, but this is exactly why every CTE from here on must keep a wildcard (`.*`) passthrough instead of naming columns explicitly — `ubf.tenure_start_date` would be an AMBIGUOUS_REFERENCE error in Spark once ubf carries two columns with that name.\n",
+        "    COALESCE(rrs.tenure, ubq.tenure_in_months) AS acq_tenure_in_months\n",
+        "  FROM unlmtd_base_query AS ubq\n",
+        "  LEFT JOIN rr_schedule AS rrs\n",
+        "    ON ubq.plan_id = rrs.accountable_entity_id\n",
+        "  WHERE 1=1\n",
+        "),\n",
+        "\n",
+        "vas_filtering AS (\n",
+        "  SELECT\n",
+        "    vas.id AS vas_id, vas.entity_type, vas.entity_id, vas.state AS vas_state, vas.type,\n",
+        "    vas.start_date AS vas_start_date,\n",
+        "    vas.payment_details_payableafterpaymentoffers_bycashpretax,     -- [OPTIMIZED] pre-flattened scalar column (verified via MCP against live data) — replaces the raw payment_details path extraction the original Redshift does downstream\n",
+        "    vas.end_date AS vas_end_date,\n",
+        "    vas.created_at + INTERVAL '330 MINUTES' AS vas_created_at\n",
+        "  FROM furlenco_silver.order_management_systems_evolve.value_added_services AS vas    -- [TABLE] Value_Added_Services → value_added_services\n",
+        "  WHERE 1=1\n",
+        "    AND vas.entity_type = 'PLAN'\n",
+        "    AND vas.user_action_type = 'CART_CHECKOUT'\n",
+        "    AND vas.state <> 'CANCELLED'\n",
+        "),\n",
+        "\n",
+        "furbooks AS (\n",
+        "  SELECT                                                                    -- [OPTIMIZED] narrowed from SELECT * — revenue_recognitions carries ~20 flattened variant sub-columns not used anywhere; only these are ever consumed downstream (deleted_at is filtered on below but not selected — WHERE can reference it without projecting it)\n",
+        "    accountable_entity_id, accountable_entity_type, start_date, end_date,\n",
+        "    recognition_type, state, monetary_components_taxableamount\n",
+        "  FROM furlenco_silver.furbooks_evolve.revenue_recognitions    -- [TABLE] furbooks_evolve.revenue_recognitions\n",
+        "  WHERE 1=1\n",
+        "    AND accountable_entity_type IN ('PLAN','VALUE_ADDED_SERVICE')\n",
+        "    AND state NOT IN ('CANCELLED', 'INVALIDATED')\n",
+        "    AND deleted_at IS NULL    -- [RULE] added per project data contract (\"deleted_at IS NULL on revenue_recognitions — ALWAYS\"); not present in the original Redshift proc. Say so if you want strict literal parity instead. Validated via MCP against live data.\n",
+        "  QUALIFY DENSE_RANK() OVER (PARTITION BY accountable_entity_id, accountable_entity_type ORDER BY start_date) = 1\n",
+        "),\n",
+        "\n",
+        "vas_plan_join AS (\n",
+        "  SELECT ubf.*                                                              -- [FLAG] MUST stay a wildcard — ubf (unlmtd_base_join_with_furbooks) carries duplicate-named tenure_start_date/tenure_end_date columns; naming ubf.tenure_start_date explicitly would be an ambiguous reference\n",
+        "    ,rr.start_date, rr.end_date\n",
+        "    ,rr.recognition_type, rr.state AS rr_state, rr.monetary_components_taxableamount::DOUBLE AS taxableamount   -- [OPTIMIZED] pre-flattened scalar column (verified); [MIGRATED] ::float → ::DOUBLE\n",
+        "    ,vas_id, vas_start_date, vas_end_date, vas_created_at\n",
+        "    ,type AS vas_type\n",
+        "    ,vas.payment_details_payableafterpaymentoffers_bycashpretax::DOUBLE AS vas_byCashPreTax    -- [OPTIMIZED] pre-flattened scalar column — no path parsing needed; [MIGRATED] ::float → ::DOUBLE\n",
+        "  FROM unlmtd_base_join_with_furbooks AS ubf\n",
+        "  LEFT JOIN furbooks AS rr\n",
+        "    ON ubf.plan_id = rr.accountable_entity_id AND rr.accountable_entity_type = 'PLAN'\n",
+        "  LEFT JOIN vas_filtering AS vas\n",
+        "    ON vas.entity_id = ubf.plan_id\n",
+        "  WHERE 1=1\n",
+        "),\n",
+        "\n",
+        "final_output_vas AS (\n",
+        "  SELECT vpj.*                                                              -- [FLAG] MUST stay a wildcard — inherits the same duplicate-column lineage from ubf via vas_plan_join\n",
+        "    ,rrv.state AS rrv_state\n",
+        "    ,COALESCE(COALESCE(rrv.monetary_components_taxableamount::DOUBLE, vas_byCashPreTax), 0) / acq_tenure_in_months::DOUBLE AS vas_taxableamount   -- [OPTIMIZED] pre-flattened scalar column; [MIGRATED] ::float → ::DOUBLE\n",
+        "  FROM vas_plan_join AS vpj\n",
+        "  LEFT JOIN furbooks AS rrv\n",
+        "    ON vpj.vas_id = rrv.accountable_entity_id AND rrv.accountable_entity_type = 'VALUE_ADDED_SERVICE'\n",
+        "),\n",
+        "\n",
+        "unlmtd_query_base AS (\n",
+        "  SELECT *, SUM(CASE WHEN event_name = 'ORDER_PAYMENT_SUCCEEDED' THEN vas_taxableamount ELSE 0 END) OVER (PARTITION BY plan_id) AS total_vas_amount   -- [FLAG] MUST stay a wildcard — same duplicate-column lineage\n",
+        "  FROM final_output_vas\n",
+        ")\n",
+        "\n",
+        "SELECT * EXCEPT (vas_bycashpretax, vas_taxableamount, vas_type, vas_id, snapshot)    -- [MIGRATED] exclude → * EXCEPT (...). [FLAG] wildcard kept for the same duplicate-column reason as vas_plan_join/final_output_vas/unlmtd_query_base above — EXCEPT doesn't require naming the duplicated tenure_start_date/tenure_end_date, so it's unaffected\n",
+        "  ,total_vas_amount + COALESCE(taxableamount, 0) AS total_amount\n",
+        "FROM unlmtd_query_base\n",
+        "WHERE 1=1\n",
+        "-- and order_state = 'FULFILLED'\n",
+        "-- [FLAG] No event_name, failed_orders, or cancelled_orders filter — this is the raw base feed, one row per plan per state-transition event, not one row per plan. Downstream consumers must apply their own filters/dedup (as the gross/net acquisition and churn variants of this family do) before aggregating.\n"
+      ]
+    },
+    {
+      "name": "6259c444",
+      "displayName": "UNLMTD QUERY | CHURN 1.0",
+      "queryLines": [
+        "-- ============================================================================\n",
+        "-- [MIGRATED] Redshift → Databricks\n",
+        "-- Plan cancellation / churn revenue: last active item + last revenue cycle per\n",
+        "-- cancelled UNLMTD plan, plus any still-relevant FURLENCO_CARE_PROGRAM VAS.\n",
+        "-- No column-name collisions exist anywhere in this chain (verified) — every\n",
+        "-- SELECT * / exclude below was expanded to an explicit column list per the\n",
+        "-- project's \"No SELECT *\" rule, instead of the wildcard-forced pattern needed\n",
+        "-- in the unlmtd_*_acquisition_revenue_databricks.sql siblings.\n",
+        "-- ============================================================================\n",
+        "\n",
+        "WITH plan_cancellation AS (\n",
+        "  SELECT\n",
+        "    plc.id AS plan_cancellation_id, plc.plan_id, plc.state AS plan_cancellation_state,\n",
+        "    plc.created_at + INTERVAL '330 MINUTES' AS plan_cancelled_at,\n",
+        "    plc.user_id, pl.name AS plan_name, pl.state AS plan_state,\n",
+        "    pl.created_at + INTERVAL '330 MINUTES' AS plan_created_at,\n",
+        "    pl.tenure_start_date, pl.tenure_end_date, pl.charged_till_date, pl.tenure_in_months, pl.activation_date,\n",
+        "    pl.renewal_overdue_cycle_start_date, pl.renewal_overdue_cycle_end_date\n",
+        "  FROM furlenco_silver.order_management_systems_evolve.plan_cancellations AS plc    -- [TABLE] order_management_systems_evolve.Plan_Cancellations → furlenco_silver.order_management_systems_evolve.plan_cancellations\n",
+        "  LEFT JOIN furlenco_silver.order_management_systems_evolve.plans AS pl ON plc.plan_id = pl.id    -- [TABLE] plans\n",
+        "  WHERE 1=1\n",
+        "    AND plc.state <> 'CANCELLED'\n",
+        "),\n",
+        "\n",
+        "churn_calculation AS (\n",
+        "  SELECT                                                                    -- [MIGRATED] SELECT pc.* → explicit column list (project \"No SELECT *\" rule; verified safe — no duplicate names)\n",
+        "    pc.plan_cancellation_id, pc.plan_id, pc.plan_cancellation_state, pc.plan_cancelled_at,\n",
+        "    pc.user_id, pc.plan_name, pc.plan_state, pc.plan_created_at,\n",
+        "    pc.tenure_start_date, pc.tenure_end_date, pc.charged_till_date, pc.tenure_in_months, pc.activation_date,\n",
+        "    pc.renewal_overdue_cycle_start_date, pc.renewal_overdue_cycle_end_date,\n",
+        "    it.id AS item_id, it.name AS item_name, it.state AS item_state, it.pickup_date AS item_pickup_date\n",
+        "  FROM plan_cancellation AS pc\n",
+        "  LEFT JOIN furlenco_silver.order_management_systems_evolve.items AS it ON pc.plan_id = it.plan_id    -- [TABLE] items — verified items.plan_id exists (denormalized FK)\n",
+        "  WHERE 1=1\n",
+        "    AND it.state <> 'CANCELLED'\n",
+        "    AND it.pickup_date IS NOT NULL\n",
+        "  -- AND pc.plan_id = 317\n",
+        "  -- 10683\n",
+        "  QUALIFY ROW_NUMBER() OVER (PARTITION BY pc.plan_id ORDER BY it.pickup_date DESC) = 1\n",
+        "  -- order by item_pickup_date desc\n",
+        "),\n",
+        "\n",
+        "furbooks_rr_plan AS (\n",
+        "  SELECT\n",
+        "    recognition_type, accountable_entity_id, accountable_entity_type, revenue_recognition_schedule_id, start_date, end_date,\n",
+        "    state, vertical, external_reference_type,\n",
+        "    ROUND(DATEDIFF(day, start_date, end_date) / 30.45) AS tenure_of_last_cycle_fb,    -- [MIGRATED] end_date - start_date → DATEDIFF(day, start_date, end_date)\n",
+        "    CASE WHEN external_reference_type = 'PLAN_CANCELLATION'\n",
+        "           THEN monetary_components_taxableamount::DOUBLE / ROUND(DATEDIFF(day, start_date, end_date) / 30.45)::DOUBLE   -- [OPTIMIZED] pre-flattened scalar column (verified); [MIGRATED] ::float → ::DOUBLE. [FLAG] no zero-guard here (unlike vas_tenure below) — a same-day start/end cycle would divide by zero; this matches the original Redshift, which also has no guard, so kept as literal parity\n",
+        "         ELSE monetary_components_taxableamount::DOUBLE END AS taxable_amount\n",
+        "  FROM furlenco_silver.furbooks_evolve.revenue_recognitions    -- [TABLE] furbooks_evolve.Revenue_Recognitions → furlenco_silver.furbooks_evolve.revenue_recognitions\n",
+        "  WHERE 1=1\n",
+        "  -- AND accountable_entity_id = 317\n",
+        "    AND accountable_entity_type = 'PLAN'\n",
+        "    AND state NOT IN ('CANCELLED','INVALIDATED')\n",
+        "  -- NOTE: original Redshift has no deleted_at filter here; kept as literal parity per this migration's pattern for this query family — say so if you want the project's standard deleted_at IS NULL rule applied instead\n",
+        "  QUALIFY ROW_NUMBER() OVER (PARTITION BY accountable_entity_id ORDER BY start_date DESC, end_date DESC) = 1   -- [FLAG] orders DESC (latest cycle first) — opposite of the unlmtd_* queries' ASC/earliest-cycle logic; correct here since churn wants the plan's last cycle before cancellation, not its first\n",
+        "),\n",
+        "\n",
+        "furbooks_rrs_plan AS (\n",
+        "  SELECT\n",
+        "    id AS rrs_id, start_date AS rrs_start_date, end_date AS rrs_end_date,\n",
+        "    ROUND(DATEDIFF(day, start_date, end_date) / 30.45) AS rrs_tenure,    -- [MIGRATED] end_date - start_date → DATEDIFF(day, start_date, end_date)\n",
+        "    monetary_components_taxableamount::DOUBLE AS rrs_taxable_amount     -- [OPTIMIZED] pre-flattened scalar column (verified); [MIGRATED] ::float → ::DOUBLE\n",
+        "  FROM furlenco_silver.furbooks_evolve.revenue_recognition_schedules    -- [TABLE] furbooks_evolve.Revenue_Recognition_Schedules → furlenco_silver.furbooks_evolve.revenue_recognition_schedules\n",
+        "  WHERE 1=1\n",
+        "  -- AND accountable_entity_id = 317\n",
+        "    AND accountable_entity_type = 'PLAN'\n",
+        "    AND state NOT IN ('CANCELLED','INVALIDATED')\n",
+        "  QUALIFY ROW_NUMBER() OVER (PARTITION BY accountable_entity_id ORDER BY start_date DESC, end_date DESC) = 1\n",
+        "),\n",
+        "\n",
+        "furbooks AS (\n",
+        "  SELECT                                                                    -- [MIGRATED] SELECT * → explicit column list (verified no duplicate names between rr.* and rrs.*)\n",
+        "    rr.recognition_type, rr.accountable_entity_id, rr.accountable_entity_type, rr.revenue_recognition_schedule_id,\n",
+        "    rr.start_date, rr.end_date, rr.state, rr.vertical, rr.external_reference_type,\n",
+        "    rr.tenure_of_last_cycle_fb, rr.taxable_amount,\n",
+        "    rrs.rrs_id, rrs.rrs_start_date, rrs.rrs_end_date, rrs.rrs_tenure, rrs.rrs_taxable_amount\n",
+        "  FROM furbooks_rr_plan AS rr\n",
+        "  LEFT JOIN furbooks_rrs_plan AS rrs\n",
+        "    ON rr.revenue_recognition_schedule_id = rrs.rrs_id\n",
+        "),\n",
+        "\n",
+        "vas_table AS (\n",
+        "  SELECT\n",
+        "    id, state AS vas_state, entity_id, user_action_type, vas.type AS vas_type,\n",
+        "    vas.start_date AS vas_start_date, vas.end_date AS vas_end_date,\n",
+        "    CASE WHEN ROUND(DATEDIFF(day, start_date, end_date) / 30.45) = 0 THEN 1    -- [MIGRATED] end_date - start_date → DATEDIFF(day, start_date, end_date) (both occurrences)\n",
+        "         ELSE ROUND(DATEDIFF(day, start_date, end_date) / 30.45) END AS vas_tenure,\n",
+        "    COALESCE(payment_details_payableafterpaymentoffers_bycashpretax, pricing_details_baseprice)::DOUBLE AS byCashPreTax   -- [OPTIMIZED] pre-flattened scalar columns for both sides of the COALESCE (both verified to exist and hold data); [MIGRATED] ::float → ::DOUBLE\n",
+        "  FROM furlenco_silver.order_management_systems_evolve.value_added_services AS vas    -- [TABLE] Value_Added_Services → value_added_services\n",
+        "  WHERE 1=1\n",
+        "  -- AND entity_id = 4891\n",
+        "  -- 10683\n",
+        "    AND entity_type = 'PLAN'\n",
+        "    AND vas.type = 'FURLENCO_CARE_PROGRAM'\n",
+        "    AND state <> 'CANCELLED'\n",
+        "  QUALIFY ROW_NUMBER() OVER (PARTITION BY entity_id, entity_type ORDER BY start_date DESC) = 1\n",
+        "  -- ORDER BY start_date\n",
+        "),\n",
+        "\n",
+        "final_output AS (\n",
+        "  SELECT                                                                    -- [MIGRATED] SELECT cc.*, fbp.*, vas.* ... exclude (...) → explicit column list (verified no duplicate names across all three; the exclude list below is simply omitted rather than re-selected then subtracted)\n",
+        "    cc.plan_cancellation_id, cc.plan_id, cc.plan_cancellation_state, cc.plan_cancelled_at,\n",
+        "    cc.user_id, cc.plan_name, cc.plan_state, cc.plan_created_at,\n",
+        "    cc.tenure_start_date, cc.tenure_end_date, cc.charged_till_date, cc.tenure_in_months, cc.activation_date,\n",
+        "    cc.renewal_overdue_cycle_start_date, cc.renewal_overdue_cycle_end_date,\n",
+        "    cc.item_id, cc.item_name, cc.item_state, cc.item_pickup_date,\n",
+        "    fbp.recognition_type, fbp.start_date, fbp.end_date, fbp.state, fbp.tenure_of_last_cycle_fb, fbp.taxable_amount,\n",
+        "    fbp.rrs_start_date, fbp.rrs_end_date, fbp.rrs_tenure, fbp.rrs_taxable_amount,\n",
+        "    vas.vas_state, vas.user_action_type, vas.vas_type, vas.vas_start_date, vas.vas_end_date, vas.vas_tenure, vas.byCashPreTax,\n",
+        "    CASE WHEN vas.vas_start_date = fbp.rrs_start_date THEN vas.byCashPreTax / vas.vas_tenure END AS vas_amount,\n",
+        "    (COALESCE(fbp.taxable_amount, 0) + COALESCE(CASE WHEN vas.vas_start_date = fbp.rrs_start_date THEN vas.byCashPreTax / vas.vas_tenure END, 0)) AS total_amount\n",
+        "    -- [OPTIMIZED] omitted rrs_id, vas.id, vas.entity_id, accountable_entity_id, accountable_entity_type, revenue_recognition_schedule_id, vertical, external_reference_type directly instead of selecting-then-EXCEPT-ing them — same result, no wildcard needed\n",
+        "  FROM churn_calculation AS cc\n",
+        "  LEFT JOIN furbooks AS fbp\n",
+        "    ON cc.plan_id = fbp.accountable_entity_id\n",
+        "  LEFT JOIN vas_table AS vas\n",
+        "    ON vas.entity_id = cc.plan_id\n",
+        "  WHERE 1=1\n",
+        "),\n",
+        "\n",
+        "churn_table AS (\n",
+        "  SELECT\n",
+        "    DATE_FORMAT(item_pickup_date, 'MMMM-yyyy') AS churn_month,    -- [MIGRATED] TO_CHAR(item_pickup_date, 'Month-YYYY') → DATE_FORMAT(item_pickup_date, 'MMMM-yyyy'). [FLAG] Redshift/Postgres TO_CHAR pads 'Month' to a fixed 9 characters with trailing spaces (e.g. \"January  -2024\"); Spark's DATE_FORMAT does not pad (e.g. \"January-2024\") — cosmetic difference only, but note it if anything downstream relies on fixed-width string length\n",
+        "    DATE_TRUNC('month', item_pickup_date) AS pickup_month,\n",
+        "    COUNT(DISTINCT user_id) AS user_count,\n",
+        "    SUM(total_amount::DECIMAL(10,2)) AS total_churn_revenue\n",
+        "  FROM final_output\n",
+        "  GROUP BY 1, 2\n",
+        ")\n",
+        "\n",
+        "SELECT churn_month, user_count, total_churn_revenue\n",
+        "FROM churn_table\n",
+        "ORDER BY pickup_month DESC\n"
+      ]
+    },
+    {
+      "name": "2e050084",
+      "displayName": "UNLMTD Query Churn | Base Query Dump",
+      "queryLines": [
+        "-- ============================================================================\n",
+        "-- [MIGRATED] Redshift → Databricks\n",
+        "-- Plan cancellation / churn revenue — plan-level detail (one row per cancelled\n",
+        "-- plan). Identical CTE chain to unlmtd_churn_databricks.sql, minus that file's\n",
+        "-- trailing churn_table monthly aggregation — this returns final_output\n",
+        "-- directly. See that file for the full annotation trail (table mapping,\n",
+        "-- [OPTIMIZED] pre-flattened columns, [FLAG] notes); not repeated here.\n",
+        "-- ============================================================================\n",
+        "\n",
+        "WITH plan_cancellation AS (\n",
+        "  SELECT\n",
+        "    plc.id AS plan_cancellation_id, plc.plan_id, plc.state AS plan_cancellation_state,\n",
+        "    plc.created_at + INTERVAL '330 MINUTES' AS plan_cancelled_at,\n",
+        "    plc.user_id, pl.name AS plan_name, pl.state AS plan_state,\n",
+        "    pl.created_at + INTERVAL '330 MINUTES' AS plan_created_at,\n",
+        "    pl.tenure_start_date, pl.tenure_end_date, pl.charged_till_date, pl.tenure_in_months, pl.activation_date,\n",
+        "    pl.renewal_overdue_cycle_start_date, pl.renewal_overdue_cycle_end_date\n",
+        "  FROM furlenco_silver.order_management_systems_evolve.plan_cancellations AS plc    -- [TABLE] order_management_systems_evolve.Plan_Cancellations → furlenco_silver.order_management_systems_evolve.plan_cancellations\n",
+        "  LEFT JOIN furlenco_silver.order_management_systems_evolve.plans AS pl ON plc.plan_id = pl.id    -- [TABLE] plans\n",
+        "  WHERE 1=1\n",
+        "    AND plc.state <> 'CANCELLED'\n",
+        "),\n",
+        "\n",
+        "churn_calculation AS (\n",
+        "  SELECT                                                                    -- [MIGRATED] SELECT pc.* → explicit column list (project \"No SELECT *\" rule; verified safe — no duplicate names)\n",
+        "    pc.plan_cancellation_id, pc.plan_id, pc.plan_cancellation_state, pc.plan_cancelled_at,\n",
+        "    pc.user_id, pc.plan_name, pc.plan_state, pc.plan_created_at,\n",
+        "    pc.tenure_start_date, pc.tenure_end_date, pc.charged_till_date, pc.tenure_in_months, pc.activation_date,\n",
+        "    pc.renewal_overdue_cycle_start_date, pc.renewal_overdue_cycle_end_date,\n",
+        "    it.id AS item_id, it.name AS item_name, it.state AS item_state, it.pickup_date AS item_pickup_date\n",
+        "  FROM plan_cancellation AS pc\n",
+        "  LEFT JOIN furlenco_silver.order_management_systems_evolve.items AS it ON pc.plan_id = it.plan_id    -- [TABLE] items — verified items.plan_id exists (denormalized FK)\n",
+        "  WHERE 1=1\n",
+        "    AND it.state <> 'CANCELLED'\n",
+        "    AND it.pickup_date IS NOT NULL\n",
+        "  -- AND pc.plan_id = 317\n",
+        "  -- 10683\n",
+        "  QUALIFY ROW_NUMBER() OVER (PARTITION BY pc.plan_id ORDER BY it.pickup_date DESC) = 1\n",
+        "  -- order by item_pickup_date desc\n",
+        "),\n",
+        "\n",
+        "furbooks_rr_plan AS (\n",
+        "  SELECT\n",
+        "    recognition_type, accountable_entity_id, accountable_entity_type, revenue_recognition_schedule_id, start_date, end_date,\n",
+        "    state, vertical, external_reference_type,\n",
+        "    ROUND(DATEDIFF(day, start_date, end_date) / 30.45) AS tenure_of_last_cycle_fb,    -- [MIGRATED] end_date - start_date → DATEDIFF(day, start_date, end_date)\n",
+        "    CASE WHEN external_reference_type = 'PLAN_CANCELLATION'\n",
+        "           THEN monetary_components_taxableamount::DOUBLE / ROUND(DATEDIFF(day, start_date, end_date) / 30.45)::DOUBLE   -- [OPTIMIZED] pre-flattened scalar column (verified); [MIGRATED] ::float → ::DOUBLE. [FLAG] no zero-guard here (unlike vas_tenure below) — matches original Redshift, which also has no guard; kept as literal parity\n",
+        "         ELSE monetary_components_taxableamount::DOUBLE END AS taxable_amount\n",
+        "  FROM furlenco_silver.furbooks_evolve.revenue_recognitions    -- [TABLE] furbooks_evolve.Revenue_Recognitions → furlenco_silver.furbooks_evolve.revenue_recognitions\n",
+        "  WHERE 1=1\n",
+        "  -- AND accountable_entity_id = 317\n",
+        "    AND accountable_entity_type = 'PLAN'\n",
+        "    AND state NOT IN ('CANCELLED','INVALIDATED')\n",
+        "  -- NOTE: original Redshift has no deleted_at filter here; kept as literal parity — say so if you want the project's standard deleted_at IS NULL rule applied instead\n",
+        "  QUALIFY ROW_NUMBER() OVER (PARTITION BY accountable_entity_id ORDER BY start_date DESC, end_date DESC) = 1   -- [FLAG] DESC (latest cycle first) — correct for churn (wants the plan's last cycle before cancellation)\n",
+        "),\n",
+        "\n",
+        "furbooks_rrs_plan AS (\n",
+        "  SELECT\n",
+        "    id AS rrs_id, start_date AS rrs_start_date, end_date AS rrs_end_date,\n",
+        "    ROUND(DATEDIFF(day, start_date, end_date) / 30.45) AS rrs_tenure,    -- [MIGRATED] end_date - start_date → DATEDIFF(day, start_date, end_date)\n",
+        "    monetary_components_taxableamount::DOUBLE AS rrs_taxable_amount     -- [OPTIMIZED] pre-flattened scalar column (verified); [MIGRATED] ::float → ::DOUBLE\n",
+        "  FROM furlenco_silver.furbooks_evolve.revenue_recognition_schedules    -- [TABLE] furbooks_evolve.Revenue_Recognition_Schedules → furlenco_silver.furbooks_evolve.revenue_recognition_schedules\n",
+        "  WHERE 1=1\n",
+        "  -- AND accountable_entity_id = 317\n",
+        "    AND accountable_entity_type = 'PLAN'\n",
+        "    AND state NOT IN ('CANCELLED','INVALIDATED')\n",
+        "  QUALIFY ROW_NUMBER() OVER (PARTITION BY accountable_entity_id ORDER BY start_date DESC, end_date DESC) = 1\n",
+        "),\n",
+        "\n",
+        "furbooks AS (\n",
+        "  SELECT                                                                    -- [MIGRATED] SELECT * → explicit column list (verified no duplicate names between rr.* and rrs.*)\n",
+        "    rr.recognition_type, rr.accountable_entity_id, rr.accountable_entity_type, rr.revenue_recognition_schedule_id,\n",
+        "    rr.start_date, rr.end_date, rr.state, rr.vertical, rr.external_reference_type,\n",
+        "    rr.tenure_of_last_cycle_fb, rr.taxable_amount,\n",
+        "    rrs.rrs_id, rrs.rrs_start_date, rrs.rrs_end_date, rrs.rrs_tenure, rrs.rrs_taxable_amount\n",
+        "  FROM furbooks_rr_plan AS rr\n",
+        "  LEFT JOIN furbooks_rrs_plan AS rrs\n",
+        "    ON rr.revenue_recognition_schedule_id = rrs.rrs_id\n",
+        "),\n",
+        "\n",
+        "vas_table AS (\n",
+        "  SELECT\n",
+        "    id, state AS vas_state, entity_id, user_action_type, vas.type AS vas_type,\n",
+        "    vas.start_date AS vas_start_date, vas.end_date AS vas_end_date,\n",
+        "    CASE WHEN ROUND(DATEDIFF(day, start_date, end_date) / 30.45) = 0 THEN 1    -- [MIGRATED] end_date - start_date → DATEDIFF(day, start_date, end_date) (both occurrences)\n",
+        "         ELSE ROUND(DATEDIFF(day, start_date, end_date) / 30.45) END AS vas_tenure,\n",
+        "    COALESCE(payment_details_payableafterpaymentoffers_bycashpretax, pricing_details_baseprice)::DOUBLE AS byCashPreTax   -- [OPTIMIZED] pre-flattened scalar columns for both sides of the COALESCE (both verified); [MIGRATED] ::float → ::DOUBLE\n",
+        "  FROM furlenco_silver.order_management_systems_evolve.value_added_services AS vas    -- [TABLE] Value_Added_Services → value_added_services\n",
+        "  WHERE 1=1\n",
+        "  -- AND entity_id = 4891\n",
+        "  -- 10683\n",
+        "    AND entity_type = 'PLAN'\n",
+        "    AND vas.type = 'FURLENCO_CARE_PROGRAM'\n",
+        "    AND state <> 'CANCELLED'\n",
+        "  QUALIFY ROW_NUMBER() OVER (PARTITION BY entity_id, entity_type ORDER BY start_date DESC) = 1\n",
+        "  -- ORDER BY start_date\n",
+        ")\n",
+        "\n",
+        "SELECT                                                                       -- [MIGRATED] SELECT cc.*, fbp.*, vas.* ... exclude (...) → explicit column list; [MIGRATED] this is the query's terminal SELECT (no churn_table aggregation wrapper — plan-level detail, one row per cancelled plan)\n",
+        "  cc.plan_cancellation_id, cc.plan_id, cc.plan_cancellation_state, cc.plan_cancelled_at,\n",
+        "  cc.user_id, cc.plan_name, cc.plan_state, cc.plan_created_at,\n",
+        "  cc.tenure_start_date, cc.tenure_end_date, cc.charged_till_date, cc.tenure_in_months, cc.activation_date,\n",
+        "  cc.renewal_overdue_cycle_start_date, cc.renewal_overdue_cycle_end_date,\n",
+        "  cc.item_id, cc.item_name, cc.item_state, cc.item_pickup_date,\n",
+        "  fbp.recognition_type, fbp.start_date, fbp.end_date, fbp.state, fbp.tenure_of_last_cycle_fb, fbp.taxable_amount,\n",
+        "  fbp.rrs_start_date, fbp.rrs_end_date, fbp.rrs_tenure, fbp.rrs_taxable_amount,\n",
+        "  vas.vas_state, vas.user_action_type, vas.vas_type, vas.vas_start_date, vas.vas_end_date, vas.vas_tenure, vas.byCashPreTax,\n",
+        "  CASE WHEN vas.vas_start_date = fbp.rrs_start_date THEN vas.byCashPreTax / vas.vas_tenure END AS vas_amount,\n",
+        "  (COALESCE(fbp.taxable_amount, 0) + COALESCE(CASE WHEN vas.vas_start_date = fbp.rrs_start_date THEN vas.byCashPreTax / vas.vas_tenure END, 0)) AS total_amount\n",
+        "  -- [OPTIMIZED] omitted rrs_id, vas.id, vas.entity_id, accountable_entity_id, accountable_entity_type, revenue_recognition_schedule_id, vertical, external_reference_type directly instead of selecting-then-EXCEPT-ing them\n",
+        "FROM churn_calculation AS cc\n",
+        "LEFT JOIN furbooks AS fbp\n",
+        "  ON cc.plan_id = fbp.accountable_entity_id\n",
+        "LEFT JOIN vas_table AS vas\n",
+        "  ON vas.entity_id = cc.plan_id\n",
+        "WHERE 1=1\n"
+      ]
+    }
+  ],
+  "pages": [
+    {
+      "name": "4d31d52d",
+      "displayName": "Rental Dashboard",
+      "layout": [
+        {
+          "widget": {
+            "name": "churn_count_table",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "churn_count",
+                  "fields": [
+                    {
+                      "name": "termination_date",
+                      "expression": "`termination_date`"
+                    },
+                    {
+                      "name": "churn_flag",
+                      "expression": "`churn_flag`"
+                    },
+                    {
+                      "name": "transaction_type",
+                      "expression": "`transaction_type`"
+                    },
+                    {
+                      "name": "usr_cnt_post_ctd",
+                      "expression": "`usr_cnt_post_ctd`"
+                    },
+                    {
+                      "name": "usr_cnt_in_ctd",
+                      "expression": "`usr_cnt_in_ctd`"
+                    },
+                    {
+                      "name": "total_usr_cnt_by_churn_flag",
+                      "expression": "`total_usr_cnt_by_churn_flag`"
+                    },
+                    {
+                      "name": "total_usr_cnt",
+                      "expression": "`total_usr_cnt`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "frame": {
+                "title": "Churn Count | By Pickup Date",
+                "showTitle": true
+              },
+              "rowsPerPage": 50,
+              "freezeUpToColumnNumber": 1,
+              "bandedRows": {
+                "enabled": true
+              },
+              "widgetType": "table",
+              "encodings": {
+                "columns": [
+                  {
+                    "fieldName": "termination_date",
+                    "format": {
+                      "type": "date",
+                      "date": "locale-short-month"
+                    }
+                  },
+                  {
+                    "fieldName": "churn_flag"
+                  },
+                  {
+                    "fieldName": "transaction_type"
+                  },
+                  {
+                    "fieldName": "usr_cnt_post_ctd",
+                    "displayName": "Post CTD"
+                  },
+                  {
+                    "fieldName": "usr_cnt_in_ctd",
+                    "displayName": "In CTD"
+                  },
+                  {
+                    "fieldName": "total_usr_cnt_by_churn_flag",
+                    "displayName": "Churn Flag"
+                  },
+                  {
+                    "fieldName": "total_usr_cnt",
+                    "displayName": "Total"
+                  }
+                ]
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 32,
+            "width": 12,
+            "height": 7
+          }
+        },
+        {
+          "widget": {
+            "name": "revenue_loss_month",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "revenue_loss_by_month",
+                  "fields": [
+                    {
+                      "name": "termination_request_month",
+                      "expression": "`termination_request_month`"
+                    },
+                    {
+                      "name": "total_taxable_amount_value",
+                      "expression": "`total_taxable_amount_value`"
+                    },
+                    {
+                      "name": "tto_amount_paid_by_cx",
+                      "expression": "`tto_amount_paid_by_cx`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "frame": {
+                "title": "Revenue Loss | By Revenue Loss Month",
+                "showTitle": true,
+                "showDescription": false
+              },
+              "mark": {
+                "linePatterns": [
+                  null,
+                  "dotted"
+                ]
+              },
+              "widgetType": "line",
+              "encodings": {
+                "x": {
+                  "fieldName": "termination_request_month",
+                  "scale": {
+                    "type": "temporal"
+                  }
+                },
+                "y": {
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "fields": [
+                    {
+                      "fieldName": "total_taxable_amount_value"
+                    },
+                    {
+                      "fieldName": "tto_amount_paid_by_cx"
+                    }
+                  ],
+                  "axis": {
+                    "hideGrid": true,
+                    "hideLabels": true,
+                    "hideTitle": true
+                  }
+                },
+                "color": {
+                  "legend": {
+                    "position": "top",
+                    "title": "Types",
+                    "hide": false,
+                    "hideTitle": true
+                  }
+                },
+                "label": {
+                  "show": true,
+                  "display": {
+                    "type": "y-min-and-max"
+                  }
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 25,
+            "width": 12,
+            "height": 7
+          }
+        },
+        {
+          "widget": {
+            "name": "revenue_loss_pickup",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "revenue_loss_by_pickup_date",
+                  "fields": [
+                    {
+                      "name": "termination_request_month",
+                      "expression": "`termination_request_month`"
+                    },
+                    {
+                      "name": "sum(total_taxable_amount_value)",
+                      "expression": "SUM(`total_taxable_amount_value`)"
+                    },
+                    {
+                      "name": "sum(tto_amount_paid_by_cx)",
+                      "expression": "SUM(`tto_amount_paid_by_cx`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "frame": {
+                "title": "Revenue Loss | By Pickup Request Date",
+                "showTitle": true
+              },
+              "mark": {
+                "linePatterns": [
+                  "solid",
+                  "dotted"
+                ]
+              },
+              "widgetType": "line",
+              "encodings": {
+                "x": {
+                  "fieldName": "termination_request_month",
+                  "scale": {
+                    "type": "temporal"
+                  }
+                },
+                "y": {
+                  "fields": [
+                    {
+                      "fieldName": "sum(total_taxable_amount_value)",
+                      "displayName": "Revenue Loss"
+                    },
+                    {
+                      "fieldName": "sum(tto_amount_paid_by_cx)",
+                      "displayName": "TTO Paid by Cx"
+                    }
+                  ],
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "axis": {
+                    "hideGrid": true,
+                    "hideLabels": true,
+                    "hideTitle": true
+                  }
+                },
+                "color": {
+                  "legend": {
+                    "hideTitle": true,
+                    "position": "top"
+                  }
+                },
+                "label": {
+                  "show": true,
+                  "display": {
+                    "type": "y-min-and-max"
+                  }
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 18,
+            "width": 12,
+            "height": 7
+          }
+        },
+        {
+          "widget": {
+            "name": "nn",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "acquisitions_arpu",
+                  "fields": [
+                    {
+                      "name": "activation_month",
+                      "expression": "`activation_month`"
+                    },
+                    {
+                      "name": "unique_user_count",
+                      "expression": "`unique_user_count`"
+                    },
+                    {
+                      "name": "taxable_amount",
+                      "expression": "`taxable_amount`"
+                    },
+                    {
+                      "name": "taxable_amount_arpu",
+                      "expression": "`taxable_amount_arpu`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "rowsPerPage": 50,
+              "freezeUpToColumnNumber": 1,
+              "bandedRows": {
+                "enabled": true
+              },
+              "frame": {
+                "title": "Monthly Rental Acquisitions",
+                "showTitle": true,
+                "headerAlignment": "center"
+              },
+              "widgetType": "table",
+              "encodings": {
+                "columns": [
+                  {
+                    "fieldName": "activation_month",
+                    "displayName": "Month"
+                  },
+                  {
+                    "fieldName": "unique_user_count",
+                    "displayName": "Unique Users"
+                  },
+                  {
+                    "fieldName": "taxable_amount",
+                    "displayName": "Taxable Amount"
+                  },
+                  {
+                    "fieldName": "taxable_amount_arpu",
+                    "displayName": "ARPU"
+                  }
+                ]
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 9,
+            "width": 12,
+            "height": 7
+          }
+        },
+        {
+          "widget": {
+            "name": "r1",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "d614b9c3",
+                  "fields": [
+                    {
+                      "name": "item_ids",
+                      "expression": "`item_ids`"
+                    },
+                    {
+                      "name": "user_ids",
+                      "expression": "`user_ids`"
+                    },
+                    {
+                      "name": "order_id",
+                      "expression": "`order_id`"
+                    },
+                    {
+                      "name": "activation_dates",
+                      "expression": "`activation_dates`"
+                    },
+                    {
+                      "name": "bundle_id",
+                      "expression": "`bundle_id`"
+                    },
+                    {
+                      "name": "item_name",
+                      "expression": "`item_name`"
+                    },
+                    {
+                      "name": "return_item_state",
+                      "expression": "`return_item_state`"
+                    },
+                    {
+                      "name": "composite_item_ID",
+                      "expression": "`composite_item_ID`"
+                    },
+                    {
+                      "name": "base_price",
+                      "expression": "`base_price`"
+                    },
+                    {
+                      "name": "user_id",
+                      "expression": "`user_id`"
+                    },
+                    {
+                      "name": "contact",
+                      "expression": "`contact`"
+                    },
+                    {
+                      "name": "user_name",
+                      "expression": "`user_name`"
+                    },
+                    {
+                      "name": "emailId",
+                      "expression": "`emailId`"
+                    },
+                    {
+                      "name": "fur_id",
+                      "expression": "`fur_id`"
+                    },
+                    {
+                      "name": "activation_date",
+                      "expression": "`activation_date`"
+                    },
+                    {
+                      "name": "pickup_date",
+                      "expression": "`pickup_date`"
+                    },
+                    {
+                      "name": "is_migrated_for_evolve",
+                      "expression": "`is_migrated_for_evolve`"
+                    },
+                    {
+                      "name": "is_autopay_enabled",
+                      "expression": "`is_autopay_enabled`"
+                    },
+                    {
+                      "name": "ufdiscount_config",
+                      "expression": "`ufdiscount_config`"
+                    },
+                    {
+                      "name": "discount_coupon",
+                      "expression": "`discount_coupon`"
+                    },
+                    {
+                      "name": "payment_date",
+                      "expression": "`payment_date`"
+                    },
+                    {
+                      "name": "charge_till_date",
+                      "expression": "`charge_till_date`"
+                    },
+                    {
+                      "name": "applicable_on",
+                      "expression": "`applicable_on`"
+                    },
+                    {
+                      "name": "TTO_amount",
+                      "expression": "`TTO_amount`"
+                    },
+                    {
+                      "name": "Transaction_type",
+                      "expression": "`Transaction_type`"
+                    },
+                    {
+                      "name": "Transaction_id",
+                      "expression": "`Transaction_id`"
+                    },
+                    {
+                      "name": "Transaction_type_detail",
+                      "expression": "`Transaction_type_detail`"
+                    },
+                    {
+                      "name": "updated_at",
+                      "expression": "`updated_at`"
+                    },
+                    {
+                      "name": "return_item_updated_at",
+                      "expression": "`return_item_updated_at`"
+                    },
+                    {
+                      "name": "churn_flag",
+                      "expression": "`churn_flag`"
+                    },
+                    {
+                      "name": "start_date",
+                      "expression": "`start_date`"
+                    },
+                    {
+                      "name": "end_date",
+                      "expression": "`end_date`"
+                    },
+                    {
+                      "name": "taxable_amount",
+                      "expression": "`taxable_amount`"
+                    },
+                    {
+                      "name": "recognition_type",
+                      "expression": "`recognition_type`"
+                    },
+                    {
+                      "name": "rnk",
+                      "expression": "`rnk`"
+                    },
+                    {
+                      "name": "recognised_at",
+                      "expression": "`recognised_at`"
+                    },
+                    {
+                      "name": "attachment_id",
+                      "expression": "`attachment_id`"
+                    },
+                    {
+                      "name": "attachment_taxable_amount",
+                      "expression": "`attachment_taxable_amount`"
+                    },
+                    {
+                      "name": "attach_rnk",
+                      "expression": "`attach_rnk`"
+                    },
+                    {
+                      "name": "attachment_base_price",
+                      "expression": "`attachment_base_price`"
+                    },
+                    {
+                      "name": "tenures",
+                      "expression": "`tenures`"
+                    },
+                    {
+                      "name": "vas_item_start_date",
+                      "expression": "`vas_item_start_date`"
+                    },
+                    {
+                      "name": "vas_item_end_date",
+                      "expression": "`vas_item_end_date`"
+                    },
+                    {
+                      "name": "monthly_item_taxable_vas",
+                      "expression": "`monthly_item_taxable_vas`"
+                    },
+                    {
+                      "name": "at_tenures",
+                      "expression": "`at_tenures`"
+                    },
+                    {
+                      "name": "vas_attach_start_date",
+                      "expression": "`vas_attach_start_date`"
+                    },
+                    {
+                      "name": "vas_attach_end_date",
+                      "expression": "`vas_attach_end_date`"
+                    },
+                    {
+                      "name": "monthly_attachment_taxable_vas",
+                      "expression": "`monthly_attachment_taxable_vas`"
+                    },
+                    {
+                      "name": "total_taxable_amount_value",
+                      "expression": "`total_taxable_amount_value`"
+                    },
+                    {
+                      "name": "post_ctd_pickup_days",
+                      "expression": "`post_ctd_pickup_days`"
+                    },
+                    {
+                      "name": "revenue_loss_day",
+                      "expression": "`revenue_loss_day`"
+                    },
+                    {
+                      "name": "revenue_loss_month",
+                      "expression": "`revenue_loss_month`"
+                    },
+                    {
+                      "name": "per_day_revenue",
+                      "expression": "`per_day_revenue`"
+                    },
+                    {
+                      "name": "item_taxableamount_vas",
+                      "expression": "`item_taxableamount_vas`"
+                    },
+                    {
+                      "name": "attachment_taxableamount_vas",
+                      "expression": "`attachment_taxableamount_vas`"
+                    },
+                    {
+                      "name": "charged_till_date_from_item",
+                      "expression": "`charged_till_date_from_item`"
+                    },
+                    {
+                      "name": "refreshed_at",
+                      "expression": "`refreshed_at`"
+                    },
+                    {
+                      "name": "measure(count)",
+                      "expression": "MEASURE(`count`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "rowsPerPage": 50,
+              "frame": {
+                "showTitle": true,
+                "title": "Rental Churn Table | Dump"
+              },
+              "bandedRows": {
+                "enabled": true
+              },
+              "widgetType": "table",
+              "encodings": {
+                "columns": [
+                  {
+                    "fieldName": "item_ids"
+                  },
+                  {
+                    "fieldName": "user_ids"
+                  },
+                  {
+                    "fieldName": "order_id"
+                  },
+                  {
+                    "fieldName": "activation_dates"
+                  },
+                  {
+                    "fieldName": "bundle_id"
+                  },
+                  {
+                    "fieldName": "item_name"
+                  },
+                  {
+                    "fieldName": "return_item_state"
+                  },
+                  {
+                    "fieldName": "composite_item_ID"
+                  },
+                  {
+                    "fieldName": "base_price"
+                  },
+                  {
+                    "fieldName": "user_id"
+                  },
+                  {
+                    "fieldName": "contact"
+                  },
+                  {
+                    "fieldName": "user_name"
+                  },
+                  {
+                    "fieldName": "emailId"
+                  },
+                  {
+                    "fieldName": "fur_id"
+                  },
+                  {
+                    "fieldName": "activation_date"
+                  },
+                  {
+                    "fieldName": "pickup_date"
+                  },
+                  {
+                    "fieldName": "is_migrated_for_evolve"
+                  },
+                  {
+                    "fieldName": "is_autopay_enabled"
+                  },
+                  {
+                    "fieldName": "ufdiscount_config"
+                  },
+                  {
+                    "fieldName": "discount_coupon"
+                  },
+                  {
+                    "fieldName": "payment_date"
+                  },
+                  {
+                    "fieldName": "charge_till_date"
+                  },
+                  {
+                    "fieldName": "applicable_on"
+                  },
+                  {
+                    "fieldName": "TTO_amount"
+                  },
+                  {
+                    "fieldName": "Transaction_type"
+                  },
+                  {
+                    "fieldName": "Transaction_id"
+                  },
+                  {
+                    "fieldName": "Transaction_type_detail"
+                  },
+                  {
+                    "fieldName": "updated_at"
+                  },
+                  {
+                    "fieldName": "return_item_updated_at"
+                  },
+                  {
+                    "fieldName": "churn_flag"
+                  },
+                  {
+                    "fieldName": "start_date"
+                  },
+                  {
+                    "fieldName": "end_date"
+                  },
+                  {
+                    "fieldName": "taxable_amount"
+                  },
+                  {
+                    "fieldName": "recognition_type"
+                  },
+                  {
+                    "fieldName": "rnk"
+                  },
+                  {
+                    "fieldName": "recognised_at"
+                  },
+                  {
+                    "fieldName": "attachment_id"
+                  },
+                  {
+                    "fieldName": "attachment_taxable_amount"
+                  },
+                  {
+                    "fieldName": "attach_rnk"
+                  },
+                  {
+                    "fieldName": "attachment_base_price"
+                  },
+                  {
+                    "fieldName": "tenures"
+                  },
+                  {
+                    "fieldName": "vas_item_start_date"
+                  },
+                  {
+                    "fieldName": "vas_item_end_date"
+                  },
+                  {
+                    "fieldName": "monthly_item_taxable_vas"
+                  },
+                  {
+                    "fieldName": "at_tenures"
+                  },
+                  {
+                    "fieldName": "vas_attach_start_date"
+                  },
+                  {
+                    "fieldName": "vas_attach_end_date"
+                  },
+                  {
+                    "fieldName": "monthly_attachment_taxable_vas"
+                  },
+                  {
+                    "fieldName": "total_taxable_amount_value"
+                  },
+                  {
+                    "fieldName": "post_ctd_pickup_days"
+                  },
+                  {
+                    "fieldName": "revenue_loss_day"
+                  },
+                  {
+                    "fieldName": "revenue_loss_month"
+                  },
+                  {
+                    "fieldName": "per_day_revenue"
+                  },
+                  {
+                    "fieldName": "item_taxableamount_vas"
+                  },
+                  {
+                    "fieldName": "attachment_taxableamount_vas"
+                  },
+                  {
+                    "fieldName": "charged_till_date_from_item"
+                  },
+                  {
+                    "fieldName": "refreshed_at"
+                  },
+                  {
+                    "fieldName": "measure(count)"
+                  }
+                ]
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 39,
+            "width": 12,
+            "height": 9
+          }
+        },
+        {
+          "widget": {
+            "name": "rental-a",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "acquisitions_arpu",
+                  "fields": [
+                    {
+                      "name": "monthly(activation_date)",
+                      "expression": "DATE_TRUNC(\"MONTH\", `activation_date`)"
+                    },
+                    {
+                      "name": "sum(unique_user_count)",
+                      "expression": "SUM(`unique_user_count`)"
+                    },
+                    {
+                      "name": "sum(taxable_amount_arpu)",
+                      "expression": "SUM(`taxable_amount_arpu`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "frame": {
+                "showTitle": true,
+                "title": "Rental Acquisition Trend"
+              },
+              "mark": {
+                "linePatterns": [
+                  null,
+                  "dotted"
+                ]
+              },
+              "widgetType": "line",
+              "encodings": {
+                "x": {
+                  "fieldName": "monthly(activation_date)",
+                  "scale": {
+                    "type": "temporal"
+                  }
+                },
+                "y": {
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "fields": [
+                    {
+                      "fieldName": "sum(unique_user_count)"
+                    },
+                    {
+                      "fieldName": "sum(taxable_amount_arpu)"
+                    }
+                  ],
+                  "axis": {
+                    "hideGrid": false,
+                    "hideLabels": true,
+                    "hideTitle": true
+                  },
+                  "format": {
+                    "type": "number-plain",
+                    "abbreviation": "compact",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 2
+                    }
+                  }
+                },
+                "color": {
+                  "legend": {
+                    "hideTitle": false,
+                    "hide": false,
+                    "position": "top"
+                  }
+                },
+                "label": {
+                  "show": true,
+                  "display": {
+                    "type": "y-min-and-max"
+                  }
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 2,
+            "width": 12,
+            "height": 7
+          }
+        },
+        {
+          "widget": {
+            "name": "ffe6543f",
+            "multilineTextboxSpec": {
+              "lines": [
+                "<span style=\"text-align:center;display:block;\"><span style=\"font-size: 36px;line-height: 1.5;\">**Churn**</span></span>"
+              ]
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 16,
+            "width": 12,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "c654aef0",
+            "multilineTextboxSpec": {
+              "lines": [
+                "<span style=\"text-align:center;display:block;\"><span style=\"font-size: 36px;line-height: 1.5;\">**Acquisitions**</span></span>"
+              ]
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 0,
+            "width": 12,
+            "height": 2
+          }
+        }
+      ],
+      "pageType": "PAGE_TYPE_CANVAS",
+      "layoutVersion": "GRID_V1"
+    },
+    {
+      "name": "989c22a5",
+      "displayName": "UNLMTD Dashboard",
+      "layout": [
+        {
+          "widget": {
+            "name": "acquis",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "798efb9d",
+                  "fields": [
+                    {
+                      "name": "monthly(acquisition_month)",
+                      "expression": "DATE_TRUNC(\"MONTH\", `acquisition_month`)"
+                    },
+                    {
+                      "name": "sum(fur_id_cnt)",
+                      "expression": "SUM(`fur_id_cnt`)"
+                    },
+                    {
+                      "name": "sum(total_revenue)",
+                      "expression": "SUM(`total_revenue`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "frame": {
+                "showTitle": true,
+                "title": "UNLMTD Acquisition Trend",
+                "headerAlignment": "center"
+              },
+              "mark": {
+                "linePatterns": [
+                  "dotted"
+                ]
+              },
+              "widgetType": "line",
+              "encodings": {
+                "x": {
+                  "fieldName": "monthly(acquisition_month)",
+                  "scale": {
+                    "type": "temporal"
+                  }
+                },
+                "y": {
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "fields": [
+                    {
+                      "fieldName": "sum(fur_id_cnt)"
+                    },
+                    {
+                      "fieldName": "sum(total_revenue)"
+                    }
+                  ],
+                  "axis": {
+                    "hideTitle": true,
+                    "hideLabels": true,
+                    "hideGrid": true
+                  }
+                },
+                "color": {
+                  "legend": {
+                    "hide": false,
+                    "position": "top"
+                  }
+                },
+                "label": {
+                  "show": true,
+                  "display": {
+                    "type": "y-min-and-max"
+                  }
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 2,
+            "width": 12,
+            "height": 7
+          }
+        },
+        {
+          "widget": {
+            "name": "c92e5a75",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "798efb9d",
+                  "fields": [
+                    {
+                      "name": "acquisition_month",
+                      "expression": "`acquisition_month`"
+                    },
+                    {
+                      "name": "fur_id_cnt",
+                      "expression": "`fur_id_cnt`"
+                    },
+                    {
+                      "name": "total_revenue",
+                      "expression": "`total_revenue`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "freezeUpToColumnNumber": 1,
+              "bandedRows": {
+                "enabled": true
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "UNLMTD Acquisitions Table"
+              },
+              "widgetType": "table",
+              "encodings": {
+                "columns": [
+                  {
+                    "fieldName": "acquisition_month"
+                  },
+                  {
+                    "fieldName": "fur_id_cnt"
+                  },
+                  {
+                    "fieldName": "total_revenue"
+                  }
+                ]
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 9,
+            "width": 12,
+            "height": 7
+          }
+        },
+        {
+          "widget": {
+            "name": "0277ef76",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "22c93a62",
+                  "fields": [
+                    {
+                      "name": "plan_order_date",
+                      "expression": "`plan_order_date`"
+                    },
+                    {
+                      "name": "gross_plan_count",
+                      "expression": "`gross_plan_count`"
+                    },
+                    {
+                      "name": "gross_fur_count",
+                      "expression": "`gross_fur_count`"
+                    },
+                    {
+                      "name": "gross_amount",
+                      "expression": "`gross_amount`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "freezeUpToColumnNumber": 1,
+              "bandedRows": {
+                "enabled": true
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Gross UNLMTD Count"
+              },
+              "widgetType": "table",
+              "encodings": {
+                "columns": [
+                  {
+                    "fieldName": "plan_order_date"
+                  },
+                  {
+                    "fieldName": "gross_plan_count"
+                  },
+                  {
+                    "fieldName": "gross_fur_count"
+                  },
+                  {
+                    "fieldName": "gross_amount"
+                  }
+                ]
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 18,
+            "width": 6,
+            "height": 7
+          }
+        },
+        {
+          "widget": {
+            "name": "481e3c89",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "05a5e167",
+                  "fields": [
+                    {
+                      "name": "plan_order_date",
+                      "expression": "`plan_order_date`"
+                    },
+                    {
+                      "name": "net_plan_count",
+                      "expression": "`net_plan_count`"
+                    },
+                    {
+                      "name": "net_fur_cnt",
+                      "expression": "`net_fur_cnt`"
+                    },
+                    {
+                      "name": "net_amount",
+                      "expression": "`net_amount`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "freezeUpToColumnNumber": 1,
+              "bandedRows": {
+                "enabled": true
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Net UNLMTD Count"
+              },
+              "widgetType": "table",
+              "encodings": {
+                "columns": [
+                  {
+                    "fieldName": "plan_order_date"
+                  },
+                  {
+                    "fieldName": "net_plan_count"
+                  },
+                  {
+                    "fieldName": "net_fur_cnt"
+                  },
+                  {
+                    "fieldName": "net_amount"
+                  }
+                ]
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 18,
+            "width": 6,
+            "height": 7
+          }
+        },
+        {
+          "widget": {
+            "name": "49cd7adf",
+            "multilineTextboxSpec": {
+              "lines": [
+                "<span style=\"text-align:center;display:block;\"><span style=\"font-size: 36px;line-height: 1.5;\">**Churn**</span></span>"
+              ]
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 34,
+            "width": 12,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "399b78b1",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "6259c444",
+                  "fields": [
+                    {
+                      "name": "churn_month",
+                      "expression": "`churn_month`"
+                    },
+                    {
+                      "name": "user_count",
+                      "expression": "`user_count`"
+                    },
+                    {
+                      "name": "total_churn_revenue",
+                      "expression": "`total_churn_revenue`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "freezeUpToColumnNumber": 1,
+              "bandedRows": {
+                "enabled": true
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "UNLMTD Churn Summary"
+              },
+              "widgetType": "table",
+              "encodings": {
+                "columns": [
+                  {
+                    "fieldName": "churn_month"
+                  },
+                  {
+                    "fieldName": "user_count"
+                  },
+                  {
+                    "fieldName": "total_churn_revenue"
+                  }
+                ]
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 36,
+            "width": 12,
+            "height": 7
+          }
+        },
+        {
+          "widget": {
+            "name": "ce1de3fe",
+            "multilineTextboxSpec": {
+              "lines": [
+                "<span style=\"text-align:center;display:block;\"><span style=\"font-size: 36px;line-height: 1.5;\">**Acquisitions**</span></span>"
+              ]
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 0,
+            "width": 12,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "74d6cd53",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "2e050084",
+                  "fields": [
+                    {
+                      "name": "plan_cancellation_id",
+                      "expression": "`plan_cancellation_id`"
+                    },
+                    {
+                      "name": "plan_id",
+                      "expression": "`plan_id`"
+                    },
+                    {
+                      "name": "plan_cancellation_state",
+                      "expression": "`plan_cancellation_state`"
+                    },
+                    {
+                      "name": "plan_cancelled_at",
+                      "expression": "`plan_cancelled_at`"
+                    },
+                    {
+                      "name": "user_id",
+                      "expression": "`user_id`"
+                    },
+                    {
+                      "name": "plan_name",
+                      "expression": "`plan_name`"
+                    },
+                    {
+                      "name": "plan_state",
+                      "expression": "`plan_state`"
+                    },
+                    {
+                      "name": "plan_created_at",
+                      "expression": "`plan_created_at`"
+                    },
+                    {
+                      "name": "tenure_start_date",
+                      "expression": "`tenure_start_date`"
+                    },
+                    {
+                      "name": "tenure_end_date",
+                      "expression": "`tenure_end_date`"
+                    },
+                    {
+                      "name": "charged_till_date",
+                      "expression": "`charged_till_date`"
+                    },
+                    {
+                      "name": "tenure_in_months",
+                      "expression": "`tenure_in_months`"
+                    },
+                    {
+                      "name": "activation_date",
+                      "expression": "`activation_date`"
+                    },
+                    {
+                      "name": "renewal_overdue_cycle_start_date",
+                      "expression": "`renewal_overdue_cycle_start_date`"
+                    },
+                    {
+                      "name": "renewal_overdue_cycle_end_date",
+                      "expression": "`renewal_overdue_cycle_end_date`"
+                    },
+                    {
+                      "name": "item_id",
+                      "expression": "`item_id`"
+                    },
+                    {
+                      "name": "item_name",
+                      "expression": "`item_name`"
+                    },
+                    {
+                      "name": "item_state",
+                      "expression": "`item_state`"
+                    },
+                    {
+                      "name": "item_pickup_date",
+                      "expression": "`item_pickup_date`"
+                    },
+                    {
+                      "name": "recognition_type",
+                      "expression": "`recognition_type`"
+                    },
+                    {
+                      "name": "start_date",
+                      "expression": "`start_date`"
+                    },
+                    {
+                      "name": "end_date",
+                      "expression": "`end_date`"
+                    },
+                    {
+                      "name": "state",
+                      "expression": "`state`"
+                    },
+                    {
+                      "name": "tenure_of_last_cycle_fb",
+                      "expression": "`tenure_of_last_cycle_fb`"
+                    },
+                    {
+                      "name": "taxable_amount",
+                      "expression": "`taxable_amount`"
+                    },
+                    {
+                      "name": "rrs_start_date",
+                      "expression": "`rrs_start_date`"
+                    },
+                    {
+                      "name": "rrs_end_date",
+                      "expression": "`rrs_end_date`"
+                    },
+                    {
+                      "name": "rrs_tenure",
+                      "expression": "`rrs_tenure`"
+                    },
+                    {
+                      "name": "rrs_taxable_amount",
+                      "expression": "`rrs_taxable_amount`"
+                    },
+                    {
+                      "name": "vas_state",
+                      "expression": "`vas_state`"
+                    },
+                    {
+                      "name": "user_action_type",
+                      "expression": "`user_action_type`"
+                    },
+                    {
+                      "name": "vas_type",
+                      "expression": "`vas_type`"
+                    },
+                    {
+                      "name": "vas_start_date",
+                      "expression": "`vas_start_date`"
+                    },
+                    {
+                      "name": "vas_end_date",
+                      "expression": "`vas_end_date`"
+                    },
+                    {
+                      "name": "vas_tenure",
+                      "expression": "`vas_tenure`"
+                    },
+                    {
+                      "name": "byCashPreTax",
+                      "expression": "`byCashPreTax`"
+                    },
+                    {
+                      "name": "vas_amount",
+                      "expression": "`vas_amount`"
+                    },
+                    {
+                      "name": "total_amount",
+                      "expression": "`total_amount`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "bandedRows": {
+                "enabled": true
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "UNLMTD Churn Dump"
+              },
+              "widgetType": "table",
+              "encodings": {
+                "columns": [
+                  {
+                    "fieldName": "plan_cancellation_id"
+                  },
+                  {
+                    "fieldName": "plan_id"
+                  },
+                  {
+                    "fieldName": "plan_cancellation_state"
+                  },
+                  {
+                    "fieldName": "plan_cancelled_at"
+                  },
+                  {
+                    "fieldName": "user_id"
+                  },
+                  {
+                    "fieldName": "plan_name"
+                  },
+                  {
+                    "fieldName": "plan_state"
+                  },
+                  {
+                    "fieldName": "plan_created_at"
+                  },
+                  {
+                    "fieldName": "tenure_start_date"
+                  },
+                  {
+                    "fieldName": "tenure_end_date"
+                  },
+                  {
+                    "fieldName": "charged_till_date"
+                  },
+                  {
+                    "fieldName": "tenure_in_months"
+                  },
+                  {
+                    "fieldName": "activation_date"
+                  },
+                  {
+                    "fieldName": "renewal_overdue_cycle_start_date"
+                  },
+                  {
+                    "fieldName": "renewal_overdue_cycle_end_date"
+                  },
+                  {
+                    "fieldName": "item_id"
+                  },
+                  {
+                    "fieldName": "item_name"
+                  },
+                  {
+                    "fieldName": "item_state"
+                  },
+                  {
+                    "fieldName": "item_pickup_date"
+                  },
+                  {
+                    "fieldName": "recognition_type"
+                  },
+                  {
+                    "fieldName": "start_date"
+                  },
+                  {
+                    "fieldName": "end_date"
+                  },
+                  {
+                    "fieldName": "state"
+                  },
+                  {
+                    "fieldName": "tenure_of_last_cycle_fb"
+                  },
+                  {
+                    "fieldName": "taxable_amount"
+                  },
+                  {
+                    "fieldName": "rrs_start_date"
+                  },
+                  {
+                    "fieldName": "rrs_end_date"
+                  },
+                  {
+                    "fieldName": "rrs_tenure"
+                  },
+                  {
+                    "fieldName": "rrs_taxable_amount"
+                  },
+                  {
+                    "fieldName": "vas_state"
+                  },
+                  {
+                    "fieldName": "user_action_type"
+                  },
+                  {
+                    "fieldName": "vas_type"
+                  },
+                  {
+                    "fieldName": "vas_start_date"
+                  },
+                  {
+                    "fieldName": "vas_end_date"
+                  },
+                  {
+                    "fieldName": "vas_tenure"
+                  },
+                  {
+                    "fieldName": "byCashPreTax"
+                  },
+                  {
+                    "fieldName": "vas_amount"
+                  },
+                  {
+                    "fieldName": "total_amount"
+                  }
+                ]
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 43,
+            "width": 12,
+            "height": 9
+          }
+        },
+        {
+          "widget": {
+            "name": "d6371797",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "c7eb7b1a",
+                  "fields": [
+                    {
+                      "name": "plan_id",
+                      "expression": "`plan_id`"
+                    },
+                    {
+                      "name": "order_id",
+                      "expression": "`order_id`"
+                    },
+                    {
+                      "name": "plan_display_id",
+                      "expression": "`plan_display_id`"
+                    },
+                    {
+                      "name": "order_display_id",
+                      "expression": "`order_display_id`"
+                    },
+                    {
+                      "name": "user_id",
+                      "expression": "`user_id`"
+                    },
+                    {
+                      "name": "plan_state",
+                      "expression": "`plan_state`"
+                    },
+                    {
+                      "name": "order_state",
+                      "expression": "`order_state`"
+                    },
+                    {
+                      "name": "tenure_in_months",
+                      "expression": "`tenure_in_months`"
+                    },
+                    {
+                      "name": "plan_created_at",
+                      "expression": "`plan_created_at`"
+                    },
+                    {
+                      "name": "order_created_at",
+                      "expression": "`order_created_at`"
+                    },
+                    {
+                      "name": "activation_date",
+                      "expression": "`activation_date`"
+                    },
+                    {
+                      "name": "tenure_start_date",
+                      "expression": "`tenure_start_date`"
+                    },
+                    {
+                      "name": "tenure_end_date",
+                      "expression": "`tenure_end_date`"
+                    },
+                    {
+                      "name": "order_source",
+                      "expression": "`order_source`"
+                    },
+                    {
+                      "name": "order_channel",
+                      "expression": "`order_channel`"
+                    },
+                    {
+                      "name": "fur_id",
+                      "expression": "`fur_id`"
+                    },
+                    {
+                      "name": "byCashPreTax_from_plan",
+                      "expression": "`byCashPreTax_from_plan`"
+                    },
+                    {
+                      "name": "byCashPreTax_from_order",
+                      "expression": "`byCashPreTax_from_order`"
+                    },
+                    {
+                      "name": "id",
+                      "expression": "`id`"
+                    },
+                    {
+                      "name": "entity_type",
+                      "expression": "`entity_type`"
+                    },
+                    {
+                      "name": "entity_id",
+                      "expression": "`entity_id`"
+                    },
+                    {
+                      "name": "from_state",
+                      "expression": "`from_state`"
+                    },
+                    {
+                      "name": "to_state",
+                      "expression": "`to_state`"
+                    },
+                    {
+                      "name": "enrichments",
+                      "expression": "`enrichments`"
+                    },
+                    {
+                      "name": "created_at",
+                      "expression": "`created_at`"
+                    },
+                    {
+                      "name": "event_id",
+                      "expression": "`event_id`"
+                    },
+                    {
+                      "name": "event_name",
+                      "expression": "`event_name`"
+                    },
+                    {
+                      "name": "event_created_at",
+                      "expression": "`event_created_at`"
+                    },
+                    {
+                      "name": "st_vas_amount_pre_tax",
+                      "expression": "`st_vas_amount_pre_tax`"
+                    },
+                    {
+                      "name": "acq_tenure_in_months",
+                      "expression": "`acq_tenure_in_months`"
+                    },
+                    {
+                      "name": "start_date",
+                      "expression": "`start_date`"
+                    },
+                    {
+                      "name": "end_date",
+                      "expression": "`end_date`"
+                    },
+                    {
+                      "name": "recognition_type",
+                      "expression": "`recognition_type`"
+                    },
+                    {
+                      "name": "rr_state",
+                      "expression": "`rr_state`"
+                    },
+                    {
+                      "name": "taxableamount",
+                      "expression": "`taxableamount`"
+                    },
+                    {
+                      "name": "vas_start_date",
+                      "expression": "`vas_start_date`"
+                    },
+                    {
+                      "name": "vas_end_date",
+                      "expression": "`vas_end_date`"
+                    },
+                    {
+                      "name": "vas_created_at",
+                      "expression": "`vas_created_at`"
+                    },
+                    {
+                      "name": "rrv_state",
+                      "expression": "`rrv_state`"
+                    },
+                    {
+                      "name": "total_vas_amount",
+                      "expression": "`total_vas_amount`"
+                    },
+                    {
+                      "name": "total_amount",
+                      "expression": "`total_amount`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "bandedRows": {
+                "enabled": true
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "UNLMTD Acquisition Dump"
+              },
+              "widgetType": "table",
+              "encodings": {
+                "columns": [
+                  {
+                    "fieldName": "plan_id"
+                  },
+                  {
+                    "fieldName": "order_id"
+                  },
+                  {
+                    "fieldName": "plan_display_id"
+                  },
+                  {
+                    "fieldName": "order_display_id"
+                  },
+                  {
+                    "fieldName": "user_id"
+                  },
+                  {
+                    "fieldName": "plan_state"
+                  },
+                  {
+                    "fieldName": "order_state"
+                  },
+                  {
+                    "fieldName": "tenure_in_months"
+                  },
+                  {
+                    "fieldName": "plan_created_at"
+                  },
+                  {
+                    "fieldName": "order_created_at"
+                  },
+                  {
+                    "fieldName": "activation_date"
+                  },
+                  {
+                    "fieldName": "tenure_start_date"
+                  },
+                  {
+                    "fieldName": "tenure_end_date"
+                  },
+                  {
+                    "fieldName": "order_source"
+                  },
+                  {
+                    "fieldName": "order_channel"
+                  },
+                  {
+                    "fieldName": "fur_id"
+                  },
+                  {
+                    "fieldName": "byCashPreTax_from_plan"
+                  },
+                  {
+                    "fieldName": "byCashPreTax_from_order"
+                  },
+                  {
+                    "fieldName": "id"
+                  },
+                  {
+                    "fieldName": "entity_type"
+                  },
+                  {
+                    "fieldName": "entity_id"
+                  },
+                  {
+                    "fieldName": "from_state"
+                  },
+                  {
+                    "fieldName": "to_state"
+                  },
+                  {
+                    "fieldName": "enrichments"
+                  },
+                  {
+                    "fieldName": "created_at"
+                  },
+                  {
+                    "fieldName": "event_id"
+                  },
+                  {
+                    "fieldName": "event_name"
+                  },
+                  {
+                    "fieldName": "event_created_at"
+                  },
+                  {
+                    "fieldName": "st_vas_amount_pre_tax"
+                  },
+                  {
+                    "fieldName": "acq_tenure_in_months"
+                  },
+                  {
+                    "fieldName": "start_date"
+                  },
+                  {
+                    "fieldName": "end_date"
+                  },
+                  {
+                    "fieldName": "recognition_type"
+                  },
+                  {
+                    "fieldName": "rr_state"
+                  },
+                  {
+                    "fieldName": "taxableamount"
+                  },
+                  {
+                    "fieldName": "vas_start_date"
+                  },
+                  {
+                    "fieldName": "vas_end_date"
+                  },
+                  {
+                    "fieldName": "vas_created_at"
+                  },
+                  {
+                    "fieldName": "rrv_state"
+                  },
+                  {
+                    "fieldName": "total_vas_amount"
+                  },
+                  {
+                    "fieldName": "total_amount"
+                  }
+                ]
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 25,
+            "width": 12,
+            "height": 9
+          }
+        },
+        {
+          "widget": {
+            "name": "gross_net_header",
+            "multilineTextboxSpec": {
+              "lines": [
+                "<span style=\"text-align:center;display:block;\"><span style=\"font-size: 28px;line-height: 1.5;\">**Gross vs Net Breakdown**</span></span>"
+              ]
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 16,
+            "width": 12,
+            "height": 2
+          }
+        }
+      ],
+      "pageType": "PAGE_TYPE_CANVAS",
+      "layoutVersion": "GRID_V1"
+    }
+  ],
+  "uiSettings": {
+    "theme": {
+      "canvasBackgroundColor": {
+        "light": "#FAFAFB",
+        "dark": "#1F272D"
+      },
+      "widgetBackgroundColor": {
+        "light": "#FFFFFF",
+        "dark": "#11171C"
+      },
+      "widgetBorderColor": {
+        "dark": "#3A2029"
+      },
+      "fontColor": {
+        "light": "#11171C",
+        "dark": "#E8ECF0"
+      },
+      "selectionColor": {
+        "light": "#2272B4",
+        "dark": "#8AC410"
+      },
+      "visualizationColors": [
+        "#077A9D",
+        "#FFAB00",
+        "#00A972",
+        "#FF3621",
+        "#8BCAE7",
+        "#AB4057",
+        "#99DDB4",
+        "#FCA4A1",
+        "#919191",
+        "#BF7080"
+      ],
+      "widgetHeaderAlignment": "CENTER",
+      "fontFamily": "Arial",
+      "textBoxVerticalAlign": "VERTICAL_ALIGN_CENTER",
+      "widgetPadding": 4,
+      "widgetMargin": 12,
+      "widgetCornerRadius": 24,
+      "widgetShadow": 15,
+      "fontSettings": {
+        "base": {
+          "fontFamily": "Arial",
+          "fontColor": {
+            "light": "#11171C"
+          }
+        },
+        "widgetTitle": {
+          "fontFamily": "Arial",
+          "fontSize": 15
+        },
+        "fieldTitle": {
+          "fontFamily": "Arial"
+        }
+      },
+      "gridLineColor": {
+        "dark": "#181515"
+      }
+    },
+    "applyModeEnabled": false
+  }
+}
